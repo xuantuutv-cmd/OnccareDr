@@ -3638,16 +3638,13 @@
 
         window.stripTnmSuffix = function(text) {
             if (!text) return '';
-            // Chỉ loại hậu tố có ít nhất một thành phần T/N/M do ứng dụng tạo.
-            // Không loại "- Giai đoạn ..." đứng riêng vì đó có thể là giai đoạn bác sĩ nhập tay.
-            const generatedSuffix = /\s*[-–—]\s*(?=(?:(?:c|p|yp)\s*)?(?:T(?:x|is|0|[1-4][a-z0-9]*)|N(?:[0-3][a-z0-9]*|x)|M(?:[0-1][a-z0-9]*|x))\b)(?:(?:c|p|yp)\s*)?(?:(?:T(?:x|is|0|[1-4][a-z0-9]*))\s*)?(?:(?:N(?:[0-3][a-z0-9]*|x))\s*)?(?:(?:M(?:[0-1][a-z0-9]*|x))\s*)?(?:[-–—]?\s*(?:giai đoạn|gd|stage)\s*[IV0-4ABCa-c]+)?\s*$/i;
-            let result = String(text).trim();
-            let previous = '';
-            while (result !== previous) {
-                previous = result;
-                result = result.replace(generatedSuffix, '').trim();
-            }
-            return result;
+            // TNM do ứng dụng sinh luôn bắt đầu sau dấu "-" và có ít nhất
+            // một thành phần T/N/M. Cắt từ cụm đầu tiên để dọn cả dữ liệu
+            // legacy đã bị nối nhiều lần (cTxNx - cTxNxM1b - Giai đoạn IVB...).
+            const tnmToken = '(?:(?:c|p|yp)\\s*)?(?:T|N|M)(?:x|is|[0-4][a-z0-9]*)?';
+            const generatedStart = new RegExp(`\\s*[-–—]\\s*(?=${tnmToken})`, 'i');
+            const match = String(text).trim().match(generatedStart);
+            return match ? String(text).trim().slice(0, match.index).trim() : String(text).trim();
         };
 
         window.buildTnmSuffix = function(prefix, T, N, M, stage) {
