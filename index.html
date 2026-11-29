@@ -3638,7 +3638,16 @@
 
         window.stripTnmSuffix = function(text) {
             if (!text) return '';
-            return text.replace(/\s*[-–—]\s*(?:c|p|yp)?(?:T(?:is|0|[1-4][a-z0-9]*))?(?:N(?:[0-3][a-z0-9]*|x))?(?:M(?:[0-1][a-z0-9]*|x))?(?:\s*[-–—]?\s*(?:giai đoạn|gd|stage)\s*[IV0-4ABCa-c]+)?\s*$/i, '').trim();
+            // Chỉ loại hậu tố có ít nhất một thành phần T/N/M do ứng dụng tạo.
+            // Không loại "- Giai đoạn ..." đứng riêng vì đó có thể là giai đoạn bác sĩ nhập tay.
+            const generatedSuffix = /\s*[-–—]\s*(?:(?:c|p|yp)\s*)?(?:(?:T(?:is|0|[1-4][a-z0-9]*))\s*)?(?:(?:N(?:[0-3][a-z0-9]*|x))\s*)?(?:(?:M(?:[0-1][a-z0-9]*|x))\s*)(?:[-–—]?\s*(?:giai đoạn|gd|stage)\s*[IV0-4ABCa-c]+)?\s*$/i;
+            let result = String(text).trim();
+            let previous = '';
+            while (result !== previous) {
+                previous = result;
+                result = result.replace(generatedSuffix, '').trim();
+            }
+            return result;
         };
 
         window.buildTnmSuffix = function(prefix, T, N, M, stage) {
@@ -4931,8 +4940,9 @@
          */
         window.savePatientIhcData = async function() {
             if (!window.canUseOncoCare) return;
-            const p = window.currentViewingPatient;
-            if (!p || !p.id) {
+            const patientIdAtStart = window.currentViewingPatient?.id || '';
+            const p = cachedPatientsList.find(item => item.id === patientIdAtStart) || window.currentViewingPatient;
+            if (!patientIdAtStart || !p || !p.id || p.id !== patientIdAtStart) {
                 alert('Không xác định được hồ sơ bệnh nhân.');
                 return;
             }
@@ -4956,7 +4966,10 @@
             };
 
             try {
-                await updateDoc(doc(db, 'patients', p.id), {
+                if (window.currentViewingPatient?.id !== patientIdAtStart) {
+                    throw new Error('PATIENT_CONTEXT_CHANGED');
+                }
+                await updateDoc(doc(db, 'patients', patientIdAtStart), {
                     ihc: ihcData,
                     updatedAt: serverTimestamp()
                 });
@@ -5159,6 +5172,8 @@
         let isBlocked = false;
         window.canUseOncoCare = false;
         let cachedPatientsList = [];
+        let unsubscribePatientsRealtime = null;
+        let patientsListenerGeneration = 0;
         let statsFilteredPatients = [];
         let statsCurrentPage = 1;
         let statsPageSize = Math.max(1, Math.floor((window.innerHeight - 430) / 48));
@@ -5555,6 +5570,7 @@
                 }
 
             } else {
+                stopPatientsRealtimeListener({ clearState: true });
                 loginSplash?.classList.remove('hidden');
                 currentUser = null;
                 window.currentUserSignedIn = false;
@@ -5582,25 +5598,38 @@
             }
         });
 
+        function stopPatientsRealtimeListener({ clearState = false } = {}) {
+            patientsListenerGeneration += 1;
+            if (typeof unsubscribePatientsRealtime === 'function') {
+                unsubscribePatientsRealtime();
+                unsubscribePatientsRealtime = null;
+            }
+            if (clearState) {
+                cachedPatientsList = [];
+                window.currentViewingPatient = null;
+                window.tempCurrentCycles = [];
+                window.tempCurrentMarkers = [];
+            }
+        }
+
         function loadAllPatientsRealtime() {
+            stopPatientsRealtimeListener({ clearState: true });
+            const generation = patientsListenerGeneration;
             const q = query(collection(db, "patients"));
-            onSnapshot(q, (snapshot) => {
+            unsubscribePatientsRealtime = onSnapshot(q, (snapshot) => {
+                if (generation !== patientsListenerGeneration || !window.canUseOncoCare) return;
                 cachedPatientsList = [];
                 snapshot.forEach((docSnap) => {
                     cachedPatientsList.push({ id: docSnap.id, ...docSnap.data() });
                 });
                 const statsModal = document.getElementById('statsModal');
                 if (statsModal && !statsModal.classList.contains('hidden')) {
-                    if (typeof window.runChemoStatistics === 'function') {
-                        window.runChemoStatistics();
-                    }
+                    if (typeof window.runChemoStatistics === 'function') window.runChemoStatistics();
                     const toxPanel = document.getElementById('statsToxicityPanel');
-                    if (toxPanel && !toxPanel.classList.contains('hidden') && typeof window.renderToxicityDashboardUI === 'function') {
-                        window.renderToxicityDashboardUI();
-                    }
+                    if (toxPanel && !toxPanel.classList.contains('hidden') && typeof window.renderToxicityDashboardUI === 'function') window.renderToxicityDashboardUI();
                 }
             }, (error) => {
-                console.error("Lỗi tải dữ liệu:", error);
+                if (generation === patientsListenerGeneration) console.error("Lỗi tải dữ liệu:", error);
             });
         }
 
@@ -6752,7 +6781,8 @@
             });
             if (measurements.height !== undefined) document.getElementById('npHeight').value = measurements.height;
             if (measurements.weight !== undefined) document.getElementById('npWeight').value = measurements.weight;
-            window.calculateBSAandDoses();
+            // Không tính lại ở bước lưu: calculateBSAandDoses() có thể ghi đè liều thực tế.
+            // Liều đã nhập/chỉnh tay phải được giữ nguyên trong payload.
             drugNames = document.getElementById('npDrugNamesInput').value;
             doseInput = document.getElementById('npDoseInput').value;
 
@@ -6775,10 +6805,13 @@
             const isChangedProtocol = mode === 'change';
             const nextScheduleDate = isPostponed ? window.calculatePostponeScheduleDate(cycleDate, postponeDays) : '';
 
+            const selectedProtocolKey = document.getElementById('protocolSelectList').value || '';
             const existingIndex = window.tempCurrentCycles.findIndex(c =>
                 c.date === cycleDate
                 && Number(c.cycleNum) === cycleNum
                 && Boolean(c.isPostponed) === isPostponed
+                && String(c.week || '') === String(weekVal || '')
+                && String(c.protocolKeyUsed || c.protocolUsed || '') === String(selectedProtocolKey || proto || '')
             );
 
             const cycleData = {
@@ -6802,7 +6835,10 @@
                 updatedBy: window.getCurrentEditorName()
             };
 
+            if (window._addingCycleFromForm) return;
+            window._addingCycleFromForm = true;
             let targetIndex = 0;
+            try {
             if (existingIndex !== -1) {
                 if (window.tempCurrentCycles[existingIndex].followUpDate) {
                 const existingCycle = window.tempCurrentCycles[existingIndex];
@@ -6836,6 +6872,9 @@
 
             // Mở popup hỏi hẹn tái khám cho chu kỳ vừa thêm
             window.openFollowUpModal(targetIndex);
+            } finally {
+                window._addingCycleFromForm = false;
+            }
         };
 
         // ==========================================
@@ -9413,7 +9452,6 @@
             if (!isAdmin || !window.canUseOncoCare) return;
             try {
                 const targetRef = doc(db, "users", userId);
-                const targetSnapshot = await getDoc(targetRef);
                 await updateDoc(targetRef, {
                     role: status ? "VIP" : "Doctor",
                     isApproved: true

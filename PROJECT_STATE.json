@@ -1,0 +1,14 @@
+{
+  "checkpointBranch": "fix/full-remediation-checkpoint",
+  "typecheck": "PASS",
+  "legacyTests": "PASS",
+  "regressionTest": "PASS",
+  "gitDiffCheck": "PASS",
+  "fixedVerified": ["OC-02", "OC-03", "OC-08", "OC-10", "OC-11", "OC-12", "OC-13", "OC-17"],
+  "fixedPartiallyVerified": ["OC-01", "OC-04", "OC-05", "OC-15", "OC-18"],
+  "needsConfirmation": ["OC-06", "OC-09"],
+  "blocked": ["OC-07", "OC-15-emulator-e2e"],
+  "deferred": ["OC-14", "OC-16"],
+  "productionWrites": false,
+  "productionReady": false
+}

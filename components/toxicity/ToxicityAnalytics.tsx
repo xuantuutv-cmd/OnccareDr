@@ -65,7 +65,7 @@ export const ToxicityAnalytics: React.FC<ToxicityAnalyticsProps> = ({
     }
 
     if (!firestoreDb) {
-      // Khi không có Firestore instance và không có cache
+      setErrorMessage('Không có kết nối Firestore để tải dữ liệu thống kê.');
       setLoading(false);
       return;
     }

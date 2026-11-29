@@ -19,6 +19,8 @@ export interface ToxicityItem {
 }
 
 export interface ToxicityAssessment {
+  id?: string;
+  assessmentId?: string;
   date: string;         // Định dạng 'YYYY-MM-DD'
   recordedAt?: number;  // Timestamp tính bằng milliseconds
   items: ToxicityItem[];
@@ -211,12 +213,14 @@ export function extractFilteredToxicityEvents(
       const assessments = patient.toxicityAssessments || [];
       if (!Array.isArray(assessments) || assessments.length === 0) continue;
 
-      for (const assessment of assessments) {
+      for (const [assessmentIndex, assessment] of assessments.entries()) {
         const assessDate = assessment.date || (assessment as any).assessmentDate || '';
+        const normalizedAssessDate = /^\d{4}-\d{2}-\d{2}$/.test(String(assessDate)) ? String(assessDate) : '';
+        if (!normalizedAssessDate && (effectiveStartDate || effectiveEndDate)) continue;
 
-        // 1. Lọc theo thời gian
-        if (effectiveStartDate && assessDate < effectiveStartDate) continue;
-        if (effectiveEndDate && assessDate > effectiveEndDate) continue;
+        // 1. Lọc theo thời gian sau khi đã xác nhận định dạng ISO
+        if (effectiveStartDate && normalizedAssessDate < effectiveStartDate) continue;
+        if (effectiveEndDate && normalizedAssessDate > effectiveEndDate) continue;
 
         // 2. Xác định phác đồ liên quan
         const protocol = resolveProtocolForAssessment(patient, assessDate);
@@ -235,8 +239,9 @@ export function extractFilteredToxicityEvents(
         const patientDocId = patient.id || patient.patientDocId || '';
 
         for (const item of items) {
-          const grade = Number(item.grade) || 0;
-          if (grade < 1) continue;
+          const grade = Number(item.grade);
+          // CTCAE chỉ hợp lệ trong miền 1–5; dữ liệu lỗi không được tính vào KPI.
+          if (!Number.isInteger(grade) || grade < 1 || grade > 5) continue;
 
           // 4. Lọc theo mức độ nghiêm trọng
           if (criteria.gradeFilter === 'severe' && grade < 3) continue;
@@ -259,7 +264,9 @@ export function extractFilteredToxicityEvents(
         }
 
         if (hasMatchingItemInAssessment) {
-          const assessKey = `${patient.id || patient.patientId || 'unknown'}_${assessDate}_${assessment.recordedAt || ''}`;
+          // Ưu tiên ID ổn định; kèm index làm fallback để không gộp nhầm
+          // hai assessment cùng bệnh nhân, cùng ngày và thiếu recordedAt.
+          const assessKey = `${patient.id || patient.patientId || 'unknown'}_${normalizedAssessDate || 'no-date'}_${assessment.id || assessment.assessmentId || assessment.recordedAt || `i${assessmentIndex}`}`;
           matchedAssessmentKeys.add(assessKey);
           matchedPatientIds.add(patient.id || patient.patientId || 'unknown');
         }
