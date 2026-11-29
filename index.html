@@ -3686,9 +3686,20 @@
         };
 
         function tnmOptionList(select, values, placeholder) {
+            if (!select) return;
             const previous = select.value;
-            select.innerHTML = `<option value="">${placeholder}</option>` + values.map(value => `<option value="${value}">${value}</option>`).join('');
-            select.value = values.includes(previous) ? previous : '';
+            select.replaceChildren();
+            const emptyOption = document.createElement('option');
+            emptyOption.value = '';
+            emptyOption.textContent = String(placeholder || '');
+            select.appendChild(emptyOption);
+            (Array.isArray(values) ? values : []).forEach(value => {
+                const option = document.createElement('option');
+                option.value = String(value);
+                option.textContent = String(value);
+                select.appendChild(option);
+            });
+            select.value = (Array.isArray(values) ? values : []).map(String).includes(String(previous)) ? previous : '';
         }
         function stageForTNM(group, T, N, M) {
             const tNum = value => ({ T0: 0, Tis: 0, T1mi: 1, T1a: 1, T1b: 1, T1c: 1, T1: 1, T2: 2, T3: 3, T4: 4, T4a: 4, T4b: 4, T4c: 4, T4d: 4 }[value] ?? -1);
@@ -4824,7 +4835,8 @@
             where,
             runTransaction,
             serverTimestamp,
-            arrayUnion 
+            arrayUnion,
+            writeBatch
         } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
         import { renderToxicityDashboard, resizeToxicityCharts } from './components/toxicity/toxicityAnalytics.js';
 
@@ -4879,10 +4891,14 @@
 
             try {
                 const patientRef = doc(db, 'patients', patientDocId);
-                await updateDoc(patientRef, {
+                const logRef = doc(collection(db, 'patients', patientDocId, 'historyLogs'), logEntry.id);
+                const batch = writeBatch(db);
+                batch.update(patientRef, {
                     historyLogs: arrayUnion(logEntry),
                     updatedAt: serverTimestamp()
                 });
+                batch.set(logRef, logEntry);
+                await batch.commit();
 
                 // Cập nhật cache cục bộ
                 const pInCache = cachedPatientsList.find(p => p.id === patientDocId);
@@ -4894,13 +4910,6 @@
                     if (!window.currentViewingPatient.historyLogs) window.currentViewingPatient.historyLogs = [];
                     window.currentViewingPatient.historyLogs.push(logEntry);
                     window.renderHistoryTimeline(window.currentViewingPatient);
-                }
-
-                // Ghi đồng thời vào subcollection historyLogs (nếu được hỗ trợ)
-                try {
-                    await addDoc(collection(db, 'patients', patientDocId, 'historyLogs'), logEntry);
-                } catch (subErr) {
-                    console.debug('Ghi subcollection historyLogs:', subErr);
                 }
 
                 return logEntry;
@@ -6580,6 +6589,29 @@
         }, true);
 
         window._patientFormLoadSequence = 0;
+        // Bối cảnh ghi: bắt giữ Patient ID bất biến tại thời điểm bắt đầu thao tác,
+        // kiểm tra lại trước khi ghi Firestore để tránh ghi nhầm khi chuyển nhanh hồ sơ.
+        window._capturePatientWriteContext = function() {
+            return {
+                docId: document.getElementById('editDocId')?.value || '',
+                formLoadSequence: window._patientFormLoadSequence || 0
+            };
+        };
+        // Không chặn khi context chưa được bắt giữ (form hồ sơ mới) hoặc helper
+        // không khả dụng (môi trường test); chỉ chặn khi context rõ ràng đã lỗi thời.
+        window._verifyPatientWriteContext = function(context, label) {
+            if (!context || context.docId === '') return true;
+            const currentDocId = document.getElementById('editDocId')?.value || '';
+            if (currentDocId !== context.docId || (window._patientFormLoadSequence || 0) !== context.formLoadSequence) {
+                console.warn(`[Patient context] Đã đổi hồ sơ khi đang ${label || 'lưu'}; bỏ qua thao tác ghi.`);
+                return false;
+            }
+            return true;
+        };
+        window._patientWriteContextBlocked = function(context, label) {
+            return typeof window._verifyPatientWriteContext === 'function'
+                && !window._verifyPatientWriteContext(context, label);
+        };
         window.loadPatientForEdit = async function(docId, loadSequence) {
             const freshSnapshot = await getDoc(doc(db, 'patients', docId));
             if (loadSequence !== window._patientFormLoadSequence) return null;
@@ -6760,6 +6792,7 @@
         };
 
         window.addNewCycleFromForm = async function() {
+            const writeContext = window._capturePatientWriteContext?.();
             const cycleDate = document.getElementById('npCycleDate').value;
             const cycleNum = parseInt(document.getElementById('npCycleNumber').value) || 1;
             let drugNames = document.getElementById('npDrugNamesInput').value;
@@ -6794,6 +6827,7 @@
                 alert('Vui lòng chọn hoặc nhập lý do hoãn hóa trị!');
                 return;
             }
+            if (window._patientWriteContextBlocked?.(writeContext, 'lưu chu kỳ')) return;
             if (isPostponed && (!Number.isInteger(postponeDays) || postponeDays < 1 || postponeDays > 365)) {
                 alert('Số ngày hoãn dự kiến phải là số nguyên từ 1 đến 365.');
                 return;
@@ -7174,9 +7208,17 @@
             if (markerSelect) {
                 const markerTypes = [...new Set(window.tempCurrentMarkers.map(marker => marker.type || '__UNSPECIFIED__'))];
                 const previousType = markerSelect.value;
-                markerSelect.innerHTML = '<option value="">Chọn marker</option>' + markerTypes.map(type =>
-                    `<option value="${escapeHtml(type)}">${type === '__UNSPECIFIED__' ? 'Chưa phân loại' : escapeHtml(type)}</option>`
-                ).join('');
+                markerSelect.replaceChildren();
+                const emptyMarkerOption = document.createElement('option');
+                emptyMarkerOption.value = '';
+                emptyMarkerOption.textContent = 'Chọn marker';
+                markerSelect.appendChild(emptyMarkerOption);
+                markerTypes.forEach(type => {
+                    const option = document.createElement('option');
+                    option.value = String(type);
+                    option.textContent = type === '__UNSPECIFIED__' ? 'Chưa phân loại' : String(type);
+                    markerSelect.appendChild(option);
+                });
                 markerSelect.value = markerTypes.includes(previousType) ? previousType : (markerTypes[0] || '');
                 window.renderHistoryMarkerChart();
             }
@@ -8037,6 +8079,8 @@
 
         window.autoSyncChangesToDatabase = async function(options = {}) {
             if (!window.canUseOncoCare) return;
+            const writeContext = options.writeContext || window._capturePatientWriteContext?.();
+            if (window._patientWriteContextBlocked?.(writeContext, 'đồng bộ hồ sơ')) return null;
             const docId = document.getElementById('editDocId').value;
             if (!docId) return;
             try {
@@ -8191,6 +8235,7 @@
          */
         window.saveAdminInfoOnly = async function() {
             if (!window.canUseOncoCare) return;
+            const writeContext = window._capturePatientWriteContext?.();
             const docId = document.getElementById('editDocId')?.value;
 
             const name = document.getElementById('npName')?.value.trim() || '';
@@ -8227,6 +8272,7 @@
             }
 
             try {
+                if (window._patientWriteContextBlocked?.(writeContext, 'lưu thông tin hành chính')) return;
                 const update = {
                     patientId: patientId,
                     name: name,
@@ -8362,6 +8408,7 @@
          */
         window.saveDiagnosisOnly = async function() {
             if (!window.canUseOncoCare) return;
+            const writeContext = window._capturePatientWriteContext?.();
             const docId = document.getElementById('editDocId')?.value;
             if (!docId) {
                 // Form thêm mới: lock lại, lưu cùng lúc submit form
@@ -8377,6 +8424,7 @@
             if (btnSave) { btnSave.disabled = true; btnSave.innerHTML = '<svg class="lucide lucide-loader-2 animate-spin inline-block mr-1 text-[11px]" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg> Đang lưu...'; }
 
             try {
+                if (window._patientWriteContextBlocked?.(writeContext, 'lưu chẩn đoán')) return;
                 // Sync TNM vào text chẩn đoán trước khi lưu
                 window.updateTNMStage({ syncDiagnosis: true });
 

@@ -4,7 +4,7 @@ Date: 2026-09-30
 
 ## Summary
 
-This remediation changed the dose save flow, TNM normalization, cycle duplicate matching, patient listener lifecycle, IHC context guard, toxicity validation, analytics error state, and a redundant admin read.
+This remediation changed the dose save flow, TNM normalization, cycle duplicate matching, patient write-context guards, listener lifecycle, IHC/audit atomicity, toxicity validation, analytics error state, safe option rendering, and a redundant admin read.
 
 ## Verification
 

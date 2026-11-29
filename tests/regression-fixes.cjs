@@ -31,4 +31,20 @@ assert.equal(element('npDiagnosis').value, 'Ung thư vú - cT1N0M0 - Giai đoạ
 assert.ok(html.includes('let unsubscribePatientsRealtime = null;'));
 assert.ok(html.includes('stopPatientsRealtimeListener({ clearState: true });'));
 assert.ok(!html.includes('const targetSnapshot = await getDoc(targetRef);'));
-console.log('PASS: actual-dose preservation; idempotent TNM; manual stage preservation; listener lifecycle; redundant user read removed.');
+assert.ok(tnmCode.includes('replaceChildren'));
+assert.ok(html.includes('const batch = writeBatch(db);'));
+assert.ok(html.includes('batch.commit();'));
+console.log('PASS: actual-dose preservation; idempotent TNM; manual stage preservation; listener lifecycle; atomic audit write; safe TNM options; redundant user read removed.');
+// XSS regression: option values are assigned through textContent, never HTML interpolation.
+assert.ok(!/function tnmOptionList[\s\S]{0,900}innerHTML\s*=/.test(html));
+assert.ok(html.includes("markerSelect.replaceChildren();"));
+assert.ok(!/markerSelect\.innerHTML\s*=/.test(html));
+assert.ok(html.includes("window._capturePatientWriteContext = function()"));
+assert.ok(html.includes("window._verifyPatientWriteContext = function("));
+assert.ok(html.includes("const writeContext = options.writeContext || window._capturePatientWriteContext?.();"));
+assert.ok(html.includes("const writeContext = window._capturePatientWriteContext?.();"));
+assert.ok(/colorectal: \{[^\n]*N: \[[^\]]*Nx/.test(html));
+assert.ok(/gastric: \{[^\n]*M: \[[^\]]*Mx/.test(html));
+assert.ok(/breast: \{[^\n]*N: \[[^\]]*Nx/.test(html));
+assert.ok(/liver: \{[^\n]*M: \[[^\]]*Mx/.test(html));
+assert.ok(html.includes("if (M !== 'M0') return '';"));
