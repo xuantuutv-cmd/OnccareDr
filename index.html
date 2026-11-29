@@ -3640,7 +3640,7 @@
             if (!text) return '';
             // Chỉ loại hậu tố có ít nhất một thành phần T/N/M do ứng dụng tạo.
             // Không loại "- Giai đoạn ..." đứng riêng vì đó có thể là giai đoạn bác sĩ nhập tay.
-            const generatedSuffix = /\s*[-–—]\s*(?=(?:(?:c|p|yp)\s*)?(?:T(?:is|0|[1-4][a-z0-9]*)|N(?:[0-3][a-z0-9]*|x)|M(?:[0-1][a-z0-9]*|x))\b)(?:(?:c|p|yp)\s*)?(?:(?:T(?:is|0|[1-4][a-z0-9]*))\s*)?(?:(?:N(?:[0-3][a-z0-9]*|x))\s*)?(?:(?:M(?:[0-1][a-z0-9]*|x))\s*)?(?:[-–—]?\s*(?:giai đoạn|gd|stage)\s*[IV0-4ABCa-c]+)?\s*$/i;
+            const generatedSuffix = /\s*[-–—]\s*(?=(?:(?:c|p|yp)\s*)?(?:T(?:x|is|0|[1-4][a-z0-9]*)|N(?:[0-3][a-z0-9]*|x)|M(?:[0-1][a-z0-9]*|x))\b)(?:(?:c|p|yp)\s*)?(?:(?:T(?:x|is|0|[1-4][a-z0-9]*))\s*)?(?:(?:N(?:[0-3][a-z0-9]*|x))\s*)?(?:(?:M(?:[0-1][a-z0-9]*|x))\s*)?(?:[-–—]?\s*(?:giai đoạn|gd|stage)\s*[IV0-4ABCa-c]+)?\s*$/i;
             let result = String(text).trim();
             let previous = '';
             while (result !== previous) {
@@ -6659,7 +6659,7 @@
             document.getElementById('npDiagnosis').value = p.diagnosis || '';
             let savedTNM = p.tnm || { prefix: p.tnmPrefix, T: p.tnmT, N: p.tnmN, M: p.tnmM, stage: p.stage } || {};
             if (!savedTNM.T && p.diagnosis) {
-                const parsed = (p.diagnosis).match(/\b(c|p|yp)?(T(?:is|0|[1-4][a-z0-9]*))(N(?:[0-3][a-z0-9]*|x))(M(?:[0-1][a-z0-9]*|x))\b/i);
+                const parsed = (p.diagnosis).match(/\b(c|p|yp)?(T(?:x|is|0|[1-4][a-z0-9]*))(N(?:[0-3][a-z0-9]*|x))(M(?:[0-1][a-z0-9]*|x))\b/i);
                 if (parsed) {
                     savedTNM = {
                         prefix: (parsed[1] || 'c').toLowerCase(),
@@ -8521,9 +8521,10 @@
                     ? ` - Giai đoạn ${tnm.stage}`
                     : '';
                 const fullTnm = `${tnmCode}${stageStr}`;
-                if (tnm.T && !diag.includes(tnm.T)) {
-                    diag = diag === '-' ? fullTnm : `${diag} - ${fullTnm}`;
-                }
+                // Legacy records may contain repeated/partial generated TNM suffixes.
+                // Normalize the stored diagnosis before adding the canonical current TNM once.
+                const baseDiag = window.stripTnmSuffix ? window.stripTnmSuffix(diag) : diag;
+                diag = baseDiag === '-' ? fullTnm : `${baseDiag} - ${fullTnm}`;
             }
             return diag;
         };

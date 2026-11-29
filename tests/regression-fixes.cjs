@@ -43,6 +43,8 @@ assert.ok(html.includes("window._capturePatientWriteContext = function()"));
 assert.ok(html.includes("window._verifyPatientWriteContext = function("));
 assert.ok(html.includes("const writeContext = options.writeContext || window._capturePatientWriteContext?.();"));
 assert.ok(html.includes("const writeContext = window._capturePatientWriteContext?.();"));
+assert.ok(html.includes("const baseDiag = window.stripTnmSuffix ? window.stripTnmSuffix(diag) : diag;"));
+assert.ok(html.includes("T(?:x|is|0|[1-4][a-z0-9]*)"));
 assert.ok(/colorectal: \{[^\n]*N: \[[^\]]*Nx/.test(html));
 assert.ok(/gastric: \{[^\n]*M: \[[^\]]*Mx/.test(html));
 assert.ok(/breast: \{[^\n]*N: \[[^\]]*Nx/.test(html));
