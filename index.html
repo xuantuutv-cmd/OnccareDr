@@ -3887,6 +3887,20 @@
                 : 'Chưa có đủ số đo để tính BSA; nhập chiều cao và cân nặng hoặc cập nhật hồ sơ.';
             return measurements;
         };
+        // Lịch sử luôn trình bày theo thứ tự thời gian: cũ nhất ở trên, mới nhất ở dưới.
+        // Ngày lưu dạng yyyy-mm-dd; dữ liệu cũ dạng dd/mm/yyyy được quy về cùng dạng để so sánh.
+        window.historyDateKey = function(value) {
+            const text = String(value || '');
+            const match = text.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+            return match ? `${match[3]}-${match[2]}-${match[1]}` : text;
+        };
+        window.sortHistoryByDate = function(list) {
+            if (!Array.isArray(list)) return list;
+            return list.sort((a, b) =>
+                window.historyDateKey(a?.date).localeCompare(window.historyDateKey(b?.date)) ||
+                (Number(a?.recordedAt) || 0) - (Number(b?.recordedAt) || 0)
+            );
+        };
         window.normalizeProtocolHistory = function(cycles) {
             const ordered = [...(cycles || [])].sort((a, b) =>
                 String(a.date || '').localeCompare(String(b.date || '')) ||
@@ -5932,12 +5946,15 @@
             return [...byDate.values()].sort((a, b) => String(a.date).localeCompare(String(b.date)) || (Number(a.recordedAt) || 0) - (Number(b.recordedAt) || 0));
         };
         window.refreshExtendedAssessment = function() {
+            // Cũ nhất ở trên, mới nhất ở dưới; không xếp lại khi đang sửa một lần ghi nhận để chỉ số dòng không lệch.
+            if (!Number.isInteger(window.editingResponseAssessmentIndex)) window.sortHistoryByDate(window.tempResponseAssessments);
+            if (!Number.isInteger(window.editingToxicityAssessmentIndex)) window.sortHistoryByDate(window.tempToxicityAssessments);
             const responseHistory = window.tempResponseAssessments || [];
             const latest = window.getLatestRecistAssessment(responseHistory);
             document.getElementById('responseHistoryPreview').textContent = latest ? `Đánh giá RECIST gần nhất: ${window.assessmentDateTime(latest)} · ${latest.response || 'Chưa đủ dữ liệu'}` : (responseHistory.length ? 'Có dữ liệu đánh giá cũ; cần đánh giá lại theo RECIST 1.1.' : 'Chưa có đánh giá đáp ứng trước đó.');
             const toxicity = (window.tempToxicityAssessments || []).at(-1); document.getElementById('toxicityHistoryPreview').textContent = toxicity ? `Lần ghi nhận gần nhất: ${formatDisplayDate(toxicity.date)} (${toxicity.items.length} mục).` : 'Chưa có ghi nhận độc tính.';
             const responseList = document.getElementById('existingResponseList');
-            if (responseList) responseList.innerHTML = responseHistory.length ? [...responseHistory].map((item,index) => ({item,index})).reverse().map(({item,index}) => {
+            if (responseList) responseList.innerHTML = responseHistory.length ? responseHistory.map((item,index) => {
                 if (item.recistVersion === 'mRECIST') return `<div class="rounded-xl border border-amber-200 bg-white p-3 text-sm"><div class="flex flex-wrap items-center justify-between gap-2"><strong>mRECIST · ${escapeHtml(formatDisplayDate(item.date))} · ${escapeHtml(item.response || 'Chưa đủ dữ liệu')}</strong><span class="flex gap-2"><button type="button" onclick="window.editMrecistAssessment(${index})" class="rounded-md border px-2 py-1 text-indigo-700">Sửa</button><button type="button" onclick="window.deleteMrecistAssessment(${index})" class="rounded-md border px-2 py-1 text-rose-700">Xóa</button></span></div><p>${escapeHtml(window.responseLabel(item.response))}</p></div>`;
                 if (item.recistVersion !== '1.1') return `<div class="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs"><strong>${escapeHtml(window.assessmentDateTime(item))} · Đánh giá cũ – cần đánh giá lại theo RECIST 1.1.</strong><p>Dữ liệu lịch sử được giữ nguyên, không quy đổi từ diện tích sang SOD.</p></div>`;
                 const metrics = window.calculateRECIST(responseHistory.slice(0, index), item);
@@ -6507,12 +6524,12 @@
                 });
             }
 
-            cyclesContainer.insertAdjacentHTML('beforeend', `<div class="mt-6 border-b-2 border-rose-500 pb-1 font-bold text-rose-900">ĐỘC TÍNH HÓA TRỊ</div>${toxicityHistory.length ? toxicityHistory.map(item => `<div class="ml-3 my-2 rounded-lg border p-3 ${item.items?.some(x => x.grade >= 4) ? 'border-rose-300 bg-rose-50 text-rose-800' : item.items?.some(x => x.grade === 3) ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-slate-200 bg-slate-50'}"><div class="font-bold">${item.items?.some(x => x.grade >= 4) ? '❗ ' : item.items?.some(x => x.grade === 3) ? '⚠ ' : ''}${escapeHtml(formatDisplayDate(item.date))}</div>${(item.items || []).map(x => `<div class="mt-1 ${x.grade >= 4 ? 'font-bold text-rose-700' : x.grade === 3 ? 'font-bold text-amber-800' : ''}">${x.grade >= 4 ? '❗ ' : x.grade === 3 ? '⚠ ' : ''}${escapeHtml(x.organ)} — Độ ${x.grade}: ${escapeHtml(x.description)}${x.grade === 3 ? ' (Tạm hoãn chu kỳ, cân nhắc giảm liều)' : ''}${x.grade >= 4 ? ' (Ngừng thuốc/đổi phác đồ; cảnh báo)' : ''}</div>`).join('')}</div>`).join('') : '<p class="p-2 text-slate-400">Chưa ghi nhận độc tính.</p>'}`);
+            cyclesContainer.insertAdjacentHTML('beforeend', `<div class="mt-6 border-b-2 border-rose-500 pb-1 font-bold text-rose-900">ĐỘC TÍNH HÓA TRỊ</div>${toxicityHistory.length ? window.sortHistoryByDate([...toxicityHistory]).map(item => `<div class="ml-3 my-2 rounded-lg border p-3 ${item.items?.some(x => x.grade >= 4) ? 'border-rose-300 bg-rose-50 text-rose-800' : item.items?.some(x => x.grade === 3) ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-slate-200 bg-slate-50'}"><div class="font-bold">${item.items?.some(x => x.grade >= 4) ? '❗ ' : item.items?.some(x => x.grade === 3) ? '⚠ ' : ''}${escapeHtml(formatDisplayDate(item.date))}</div>${(item.items || []).map(x => `<div class="mt-1 ${x.grade >= 4 ? 'font-bold text-rose-700' : x.grade === 3 ? 'font-bold text-amber-800' : ''}">${x.grade >= 4 ? '❗ ' : x.grade === 3 ? '⚠ ' : ''}${escapeHtml(x.organ)} — Độ ${x.grade}: ${escapeHtml(x.description)}${x.grade === 3 ? ' (Tạm hoãn chu kỳ, cân nhắc giảm liều)' : ''}${x.grade >= 4 ? ' (Ngừng thuốc/đổi phác đồ; cảnh báo)' : ''}</div>`).join('')}</div>`).join('') : '<p class="p-2 text-slate-400">Chưa ghi nhận độc tính.</p>'}`);
             window.tempResponseAssessments = JSON.parse(JSON.stringify(responseHistory));
             window.tempToxicityAssessments = JSON.parse(JSON.stringify(toxicityHistory));
             window.refreshExtendedAssessment();
             const toxicityList = document.getElementById('existingToxicityList');
-            toxicityList.innerHTML = toxicityHistory.length ? [...toxicityHistory].reverse().map(item => item.items.map(x => `<p class="${x.grade >= 4 ? 'font-bold text-rose-700' : x.grade === 3 ? 'font-bold text-amber-700' : ''}">${x.grade >= 4 ? '❗ ' : x.grade === 3 ? '⚠ ' : ''}${escapeHtml(formatDisplayDate(item.date))} · ${escapeHtml(x.organ)} · Độ ${x.grade}</p>`).join('')).join('') : '<p class="text-slate-400">Chưa ghi nhận.</p>';
+            toxicityList.innerHTML = toxicityHistory.length ? window.sortHistoryByDate([...toxicityHistory]).map(item => item.items.map(x => `<p class="${x.grade >= 4 ? 'font-bold text-rose-700' : x.grade === 3 ? 'font-bold text-amber-700' : ''}">${x.grade >= 4 ? '❗ ' : x.grade === 3 ? '⚠ ' : ''}${escapeHtml(formatDisplayDate(item.date))} · ${escapeHtml(x.organ)} · Độ ${x.grade}</p>`).join('')).join('') : '<p class="text-slate-400">Chưa ghi nhận.</p>';
 
             if (typeof window.renderIhcTab === 'function') window.renderIhcTab(p);
             if (typeof window.renderHistoryTimeline === 'function') window.renderHistoryTimeline(p);
@@ -6534,7 +6551,7 @@
         window.openResponseAssessmentFromSummary = function() {
             const history = window.currentViewingPatient?.responseAssessments || [];
             const number = value => value !== null && value !== undefined && Number.isFinite(Number(value)) ? Number(value).toFixed(1) : '—';
-            document.getElementById('responseDetailsBody').innerHTML = [...history].sort((a,b) => String(b.date).localeCompare(String(a.date))).map(item => {
+            document.getElementById('responseDetailsBody').innerHTML = window.sortHistoryByDate([...history]).map(item => {
                 const m = item.recistVersion === 'mRECIST';
                 if (!m && item.recistVersion !== '1.1') return `<section class="rounded-xl border p-3">${escapeHtml(formatDisplayDate(item.date))} · Dữ liệu đánh giá cũ, chưa có cách tính RECIST.</section>`;
                 const r = m ? window.calculateMRECIST(history, item) : window.calculateRECIST(history, item);
@@ -7112,6 +7129,8 @@
             const listDiv = document.getElementById('existingCyclesList');
             if (!listDiv) return;
             listDiv.innerHTML = "";
+            // Chu kỳ vừa thêm hoặc vừa sửa ngày được xếp lại đúng thứ tự thời gian ngay, không chờ mở lại hồ sơ.
+            window.normalizeProtocolHistory(window.tempCurrentCycles);
             document.getElementById('existingCyclesCount').innerText = `${window.tempCurrentCycles.length} chu kỳ`;
 
             if (window.tempCurrentCycles.length === 0) {
@@ -7199,6 +7218,8 @@
             const listDiv = document.getElementById('existingMarkersList');
             if (!listDiv) return;
             listDiv.innerHTML = "";
+            // Xếp theo ngày xét nghiệm; không xếp lại khi đang sửa một dòng để không lệch vị trí dòng đang sửa.
+            if (window._editingMarkerIdx === null || window._editingMarkerIdx === undefined) window.sortHistoryByDate(window.tempCurrentMarkers);
             document.getElementById('existingMarkersCount').innerText = `${window.tempCurrentMarkers.length} chỉ số`;
 
             const markerSelect = document.getElementById('historyMarkerSelect');
