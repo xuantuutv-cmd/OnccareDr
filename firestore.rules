@@ -8,8 +8,7 @@ service cloud.firestore {
 
     function isConfiguredAdmin() {
       return signedIn()
-        && (request.auth.token.email.matches('(?i)^xuantuutv@gmail[.]com$')
-            || request.auth.token.email.lower() == 'xuantuutv@gmail.com');
+        && request.auth.token.email == 'xuantuutv@gmail.com';
     }
 
     function userRecordExists(uid) {
@@ -23,22 +22,7 @@ service cloud.firestore {
     function isAdmin() {
       return isConfiguredAdmin()
         || (signedIn() && userRecordExists(request.auth.uid)
-          && userRecord(request.auth.uid).get('role', '') == 'Admin');
-    }
-
-    function isBlocked() {
-      return !isAdmin() && userRecordExists(request.auth.uid)
-        && userRecord(request.auth.uid).get('isBlocked', false) == true;
-    }
-
-    function isVip() {
-      return userRecordExists(request.auth.uid)
-        && userRecord(request.auth.uid).get('role', '') == 'VIP';
-    }
-
-    function isApproved() {
-      return userRecordExists(request.auth.uid)
-        && userRecord(request.auth.uid).get('isApproved', false) == true;
+          && userRecord(request.auth.uid).role == 'Admin');
     }
 
     function canUseOncoCare() {
@@ -46,25 +30,30 @@ service cloud.firestore {
         && (isAdmin() || isVip() || isApproved());
     }
 
-    match /patients/{patientId} {
-      allow read: if canUseOncoCare();
-      allow create, update: if canUseOncoCare();
-      allow delete: if canUseOncoCare() && (isAdmin() || isVip());
+    function isBlocked() {
+      return !isAdmin() && userRecordExists(request.auth.uid)
+        && userRecord(request.auth.uid).isBlocked == true;
+    }
 
-      match /historyLogs/{logId} {
-        allow read, write: if canUseOncoCare();
-      }
+    function isVip() {
+      return userRecordExists(request.auth.uid)
+        && userRecord(request.auth.uid).role == 'VIP';
+    }
+
+    function isApproved() {
+      return userRecordExists(request.auth.uid)
+        && userRecord(request.auth.uid).isApproved == true;
     }
 
     // Tài khoản OncoHub dùng để đẩy dữ liệu: Admin bật cờ oncohubWriter trong users/{uid}
-    // (màn Quản lý thành viên). Không ghi email vào mã nguồn.
+    // (màn Quản lý thành viên). Không ghi email vào rules.
     function isOncoHubWriter() {
       return signedIn() && !isBlocked() && userRecordExists(request.auth.uid)
         && userRecord(request.auth.uid).get('oncohubWriter', false) == true;
     }
 
-    // Dữ liệu hóa trị do OncoHub (máy chủ LAN bệnh viện) đẩy lên qua Firestore REST,
-    // bằng tài khoản có cờ oncohubWriter. Người dùng OncoCare chỉ được đọc.
+    // Dữ liệu hóa trị do OncoHub (máy chủ LAN bệnh viện) đẩy lên qua Firestore REST.
+    // Người dùng OncoCare chỉ được đọc.
     match /oncohubChemo/{recordId} {
       allow read: if canUseOncoCare();
       allow create, update: if isOncoHubWriter()
@@ -75,19 +64,29 @@ service cloud.firestore {
       allow delete: if isOncoHubWriter() && recordId.matches('^rec_.+$');
     }
 
+    match /patients/{patientId} {
+      allow read: if canUseOncoCare();
+      allow create, update: if canUseOncoCare();
+      allow delete: if canUseOncoCare() && (isAdmin() || isVip());
+    }
+
     match /users/{userId} {
       allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
       allow create: if isAdmin()
         || (signedIn() && request.auth.uid == userId
-          && request.resource.data.get('role', 'Doctor') == 'Doctor'
-          && request.resource.data.get('isApproved', false) == false
-          && request.resource.data.get('isBlocked', false) == false
-          && request.resource.data.get('oncohubWriter', false) == false
-          && request.resource.data.get('email', '') == request.auth.token.email);
+          && request.resource.data.role == 'Doctor'
+          && request.resource.data.isApproved == false
+          && request.resource.data.isBlocked == false
+          && request.resource.data.email == request.auth.token.email
+          && request.resource.data.keys().hasOnly([
+            'name', 'email', 'role', 'isApproved', 'isBlocked',
+            'professionalTitle', 'lastLogin'
+          ]));
       allow update: if isAdmin()
         || (signedIn() && request.auth.uid == userId
-          && request.resource.data.get('email', '') == request.auth.token.email
-          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'isApproved', 'isBlocked', 'oncohubWriter']));
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['name', 'email', 'professionalTitle', 'lastLogin'])
+          && request.resource.data.email == request.auth.token.email);
       allow delete: if isAdmin();
     }
   }
