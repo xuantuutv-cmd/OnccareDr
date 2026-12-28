@@ -56,11 +56,23 @@ service cloud.firestore {
       }
     }
 
-    // Dữ liệu hóa trị do OncoHub (máy chủ LAN bệnh viện) đẩy lên bằng Firebase Admin SDK
-    // (service account, không qua rules). Trình duyệt chỉ được đọc, không ai ghi từ web.
+    // Tài khoản OncoHub dùng để đẩy dữ liệu: Admin bật cờ oncohubWriter trong users/{uid}
+    // (màn Quản lý thành viên). Không ghi email vào mã nguồn.
+    function isOncoHubWriter() {
+      return signedIn() && !isBlocked() && userRecordExists(request.auth.uid)
+        && userRecord(request.auth.uid).get('oncohubWriter', false) == true;
+    }
+
+    // Dữ liệu hóa trị do OncoHub (máy chủ LAN bệnh viện) đẩy lên qua Firestore REST,
+    // bằng tài khoản có cờ oncohubWriter. Người dùng OncoCare chỉ được đọc.
     match /oncohubChemo/{recordId} {
       allow read: if canUseOncoCare();
-      allow write: if false;
+      allow create, update: if isOncoHubWriter()
+        && recordId.matches('^rec_.+$')
+        && request.resource.data.get('source', '') == 'oncohub'
+        && request.resource.data.get('medicalId', '') is string
+        && request.resource.data.get('medicalId', '').matches('^[0-9]{8}$');
+      allow delete: if isOncoHubWriter() && recordId.matches('^rec_.+$');
     }
 
     match /users/{userId} {
@@ -70,11 +82,12 @@ service cloud.firestore {
           && request.resource.data.get('role', 'Doctor') == 'Doctor'
           && request.resource.data.get('isApproved', false) == false
           && request.resource.data.get('isBlocked', false) == false
+          && request.resource.data.get('oncohubWriter', false) == false
           && request.resource.data.get('email', '') == request.auth.token.email);
       allow update: if isAdmin()
         || (signedIn() && request.auth.uid == userId
           && request.resource.data.get('email', '') == request.auth.token.email
-          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'isApproved', 'isBlocked']));
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'isApproved', 'isBlocked', 'oncohubWriter']));
       allow delete: if isAdmin();
     }
   }

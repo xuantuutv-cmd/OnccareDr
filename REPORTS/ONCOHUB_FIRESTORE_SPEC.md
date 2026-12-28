@@ -5,11 +5,13 @@ Hướng đi: OncoHub (máy chủ trong LAN bệnh viện) **tự đẩy** dữ 
 
 ## Cách ghi
 
-- Ghi bằng **Firebase Admin SDK** với một service account riêng cho OncoHub
-  (Python: `firebase_admin`, `firestore.client()`).
-- Admin SDK không đi qua `firestore.rules`. Trong rules, web **không được ghi** vào collection này.
-- File khóa service account để trên máy chủ OncoHub, không commit vào git, không gửi qua chat.
-- Chỉ đẩy khi quản trị OncoHub đã bật đồng bộ trong Cấu hình.
+- OncoHub ghi qua **Firestore REST** bằng chính tài khoản OncoCare đã lưu trong OncoHub
+  (idToken của tài khoản đó, kèm App Check khi có). Không dùng service account.
+- Admin OncoCare vào **Quản lý thành viên** và bấm **"Cho OncoHub ghi"** ở đúng tài khoản đó
+  (đặt `oncohubWriter: true` trong `users/{uid}`). Email không ghi trong mã nguồn.
+- Người dùng không tự bật được cờ này (rules chặn khi tạo và khi sửa hồ sơ của chính mình).
+- Mỗi lần ghi là PATCH không updateMask (thay cả document). Gộp hoặc xóa hồ sơ thì DELETE doc.
+- Chỉ đẩy khi quản trị OncoHub bật "Bật đẩy lên OncoCare"; tự chạy theo vòng đồng bộ 30 phút hoặc "Đẩy ngay".
 
 ## Collection `oncohubChemo`
 
@@ -77,11 +79,23 @@ Admin OncoCare mở **Cài đặt → Đồng bộ từ OncoHub**:
 
 Cả hai dùng chỉ mục một trường mặc định của Firestore, không cần tạo chỉ mục ghép.
 
-## Rules (đã thêm vào `firestore.rules`, chưa deploy)
+## Rules (đã sửa trong `firestore.rules`, chưa deploy)
 
 ```
+function isOncoHubWriter() {
+  return signedIn() && !isBlocked() && userRecordExists(request.auth.uid)
+    && userRecord(request.auth.uid).get('oncohubWriter', false) == true;
+}
 match /oncohubChemo/{recordId} {
   allow read: if canUseOncoCare();
-  allow write: if false;
+  allow create, update: if isOncoHubWriter()
+    && recordId.matches('^rec_.+$')
+    && request.resource.data.get('source', '') == 'oncohub'
+    && request.resource.data.get('medicalId', '') is string
+    && request.resource.data.get('medicalId', '').matches('^[0-9]{8}$');
+  allow delete: if isOncoHubWriter() && recordId.matches('^rec_.+$');
 }
 ```
+
+Đã thử bằng Firestore emulator: tài khoản có cờ ghi/xóa được; sai doc ID, sai `source`, `medicalId` không đủ 8 số
+bị chặn; bác sĩ thường chỉ đọc; người lạ không đọc được; không ai tự bật cờ cho mình.

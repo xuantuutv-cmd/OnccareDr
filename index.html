@@ -10043,7 +10043,7 @@
                     tr.innerHTML = `
                         <td class="p-3 font-bold text-slate-800">${escapeHtml(u.name || 'Thành viên')}</td>
                         <td class="p-3 text-slate-600">${escapeHtml(u.email || '-')}</td>
-                        <td class="p-3 font-semibold text-teal-800">${escapeHtml(u.role || 'Doctor')}</td>
+                        <td class="p-3 font-semibold text-teal-800">${escapeHtml(u.role || 'Doctor')}${u.oncohubWriter ? '<div class="mt-0.5"><span class="px-1.5 py-0.5 bg-indigo-100 text-indigo-800 rounded text-[11px] font-bold">OncoHub ghi</span></div>' : ''}</td>
                         <td class="p-3">
                             ${u.isBlocked ? '<span class="px-2 py-0.5 bg-rose-100 text-rose-700 rounded font-bold">Đã khóa</span>' : (u.isApproved ? '<span class="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded font-bold">Đã duyệt</span>' : '<span class="px-2 py-0.5 bg-amber-100 text-amber-800 rounded font-bold">Chờ duyệt</span>')}
                         </td>
@@ -10056,6 +10056,14 @@
                     tr.querySelector('[data-user-action="approve"]')?.addEventListener('click', () => window.adminApproveUser(uId, true));
                     tr.querySelector('[data-user-action="block"]')?.addEventListener('click', () => window.adminToggleBlockUser(uId, !u.isBlocked));
                     tr.querySelector('[data-user-action="vip"]')?.addEventListener('click', () => window.adminToggleVip(uId, u.role !== 'VIP'));
+                    const tdActions = tr.querySelector('td:last-child');
+                    const oncohubBtn = document.createElement('button');
+                    oncohubBtn.type = 'button';
+                    oncohubBtn.className = 'px-2 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded font-semibold text-[12px]';
+                    oncohubBtn.title = u.oncohubWriter ? 'Bỏ quyền ghi dữ liệu OncoHub' : 'Cho tài khoản này (tài khoản lưu trong OncoHub) đẩy dữ liệu hóa trị lên';
+                    oncohubBtn.textContent = u.oncohubWriter ? 'Bỏ OncoHub' : 'Cho OncoHub ghi';
+                    oncohubBtn.addEventListener('click', () => window.adminToggleOncoHubWriter(uId, !u.oncohubWriter, u.email || ''));
+                    tdActions?.appendChild(oncohubBtn);
                     tbody.appendChild(tr);
                 });
             } catch (err) {
@@ -10080,6 +10088,21 @@
             try {
                 await updateDoc(doc(db, "users", userId), { isBlocked: status });
                 window.showToast("Đã cập nhật trạng thái khóa tài khoản!");
+                window.loadUsersManagementTable();
+            } catch (err) {
+                alert("Lỗi: " + err.message);
+            }
+        };
+
+        window.adminToggleOncoHubWriter = async function(userId, status, email) {
+            if (!isAdmin || !window.canUseOncoCare) return;
+            const ok = await window.showCustomConfirm(status
+                ? `Cho tài khoản ${email} đẩy dữ liệu hóa trị từ OncoHub lên OncoCare?\nChỉ bật cho đúng tài khoản đã lưu trong OncoHub.`
+                : `Bỏ quyền đẩy dữ liệu OncoHub của tài khoản ${email}?`, 'Quyền ghi dữ liệu OncoHub');
+            if (!ok) return;
+            try {
+                await updateDoc(doc(db, "users", userId), { oncohubWriter: status });
+                window.showToast(status ? "Đã cho phép tài khoản này đẩy dữ liệu OncoHub." : "Đã bỏ quyền đẩy dữ liệu OncoHub.");
                 window.loadUsersManagementTable();
             } catch (err) {
                 alert("Lỗi: " + err.message);
