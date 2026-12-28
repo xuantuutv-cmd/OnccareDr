@@ -127,5 +127,29 @@ function makeContext(remoteDocs, elements) {
     assert(!sync.classifyOncoHubRecords([recs[3]], patients, { rec_4: 't1' }).length);
     assert.strictEqual(sync.classifyOncoHubRecords([{ ...recs[3], updatedAt: 't2' }], patients, { rec_4: 't1' }).length, 1);
 
-    console.log('PASS: sync classify (update via old ID, no revert to old ID, suspect same person, new, unchanged hidden, ignore until newer); OncoHub lookup by current/old ID; dedupe and newest first; fill empty fields only; existing admin info untouched.');
+    // Liều tích lũy + độc tính: đề xuất cập nhật; ghép không ghi đè; sau khi áp dụng thì không còn khác biệt.
+    const cp = { id: '88888888', patientId: '88888888', name: 'BN thử', gender: 'Nam', birthYear: 1960,
+        toxicityAssessments: [{ date: '2026-12-01', items: [{ organ: 'Buồn nôn', grade: 2 }] }] };
+    const crec = { id: 'rec_9', medicalId: '88888888', name: 'BN thử', gender: 'Nam', birthYear: 1960, updatedAt: 't9',
+        cumulativeDoses: [{ drug: 'Oxaliplatin', total: 680, unit: 'mg' }, { drug: 'Capecitabine', total: 0, unit: 'mg' }],
+        toxicity: [
+            { date: '2026-12-01', cycleNumber: 2, items: [{ term: 'buồn nôn', grade: 3 }, { term: 'Giảm bạch cầu hạt (ANC)', grade: 2 }] },
+            { date: '2026-12-15', cycleNumber: null, items: [{ term: 'Tiêu chảy', grade: 1 }, { term: 'Lỗi', grade: 9 }] }
+        ] };
+    const cch = sync.diffOncoHubWithPatient(crec, cp);
+    assert.strictEqual(cch.map(c => c.field).join(','), 'oncohubCumulativeDoses,toxicityAssessments');
+    assert.strictEqual(cch[1].count, 2); // buồn nôn cùng ngày đã có -> không thêm; độ 9 bị bỏ
+    assert.strictEqual(sync.normalizeOncoHubCumulative(crec.cumulativeDoses).length, 1); // bỏ thuốc tổng 0
+    const added = sync.newOncoHubToxicityItems(crec, cp);
+    const merged = sync.mergeOncoHubToxicity(cp.toxicityAssessments, added);
+    assert.strictEqual(merged.length, 2);
+    assert.strictEqual(merged[0].items.length, 2);
+    assert.strictEqual(merged[0].items[0].grade, 2); // mục OncoCare giữ nguyên độ 2
+    assert.strictEqual(merged[1].source, 'oncohub');
+    assert.strictEqual(cp.toxicityAssessments[0].items.length, 1); // không sửa mảng gốc
+    const applied = { ...cp, toxicityAssessments: merged, oncohubCumulativeDoses: sync.normalizeOncoHubCumulative(crec.cumulativeDoses) };
+    assert.strictEqual(sync.diffOncoHubWithPatient(crec, applied).length, 0);
+    assert.strictEqual(sync.CUMULATIVE_DOSE_LIMITS.find(l => l.match.test('Oxaliplatin')).limit, 850);
+
+    console.log('PASS: cumulative doses + toxicity merge (no overwrite, dedupe per day, invalid grade skipped, idempotent); sync classify (update via old ID, no revert to old ID, suspect same person, new, unchanged hidden, ignore until newer); OncoHub lookup by current/old ID; dedupe and newest first; fill empty fields only; existing admin info untouched.');
 })().catch((err) => { console.error(err); process.exit(1); });

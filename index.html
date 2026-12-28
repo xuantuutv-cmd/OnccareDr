@@ -2860,6 +2860,10 @@
                                 <span>-</span>
                             </div>
                         </div>
+                        <div id="detCumulativeBox" class="hidden">
+                            <label class="block font-bold text-slate-500 uppercase text-[12px] tracking-wider mb-0.5">Liều tích lũy (từ OncoHub)</label>
+                            <div id="detCumulative" class="p-2.5 bg-white rounded-xl text-xs border border-slate-200 space-y-1.5"></div>
+                        </div>
 
                     </div>
 
@@ -6547,6 +6551,7 @@
                 : '-';
             document.getElementById('detDiagSub').innerText = p.subDiagnosis || (subDiagnoses.length ? subDiagnoses.join(' | ') : 'Không có');
             document.getElementById('detProtocol').querySelector('span').innerText = p.protocol || 'Chưa cập nhật';
+            window.renderCumulativeDoses?.(p);
             document.getElementById('detCreatedBy').innerText = p.createdByEmail || 'Thạch Xuân Tựu';
             const markerSummary = document.getElementById('summaryMarkerList');
             const latestMarkers = new Map();
@@ -8473,6 +8478,7 @@
                     <div><span class="text-slate-500">Phác đồ:</span> <strong>${e(rec.protocol)}</strong></div>
                 </div>
                 <div><span class="text-slate-500">Chẩn đoán:</span> ${e([rec.icd, rec.diagnosis].filter(Boolean).join(' '))}${tnm ? ' · TNM ' + escapeHtml(tnm) : ''}</div>
+                ${window.normalizeOncoHubCumulative(rec.cumulativeDoses).length ? `<div><span class="text-slate-500">Liều tích lũy:</span> ${escapeHtml(window.normalizeOncoHubCumulative(rec.cumulativeDoses).map(d => `${d.drug} ${d.total.toLocaleString('vi-VN')} ${d.unit}`).join(', '))}</div>` : ''}
                 ${rec.nextAppointment ? `<div><span class="text-slate-500">Hẹn tiếp:</span> <strong>${e(window.formatOncoHubDate(rec.nextAppointment))}</strong></div>` : ''}
                 ${cycleRows ? `<div><span class="text-slate-500">Chu kỳ gần nhất${cycles.length > 6 ? ` (6/${cycles.length})` : ''}:</span><ul class="list-disc pl-5 mt-0.5 space-y-0.5">${cycleRows}</ul></div>` : ''}
                 ${diffs.length ? `<div class="rounded border border-amber-300 bg-amber-50 p-1.5 text-amber-900"><strong>Khác với hồ sơ OncoCare:</strong> ${diffs.map(escapeHtml).join(' · ')}</div>` : ''}
@@ -8576,6 +8582,80 @@
                 && p.gender === rec.gender && String(p.birthYear || '') === String(rec.birthYear)) || null;
         };
 
+        /* ===== Liều tích lũy & độc tính từ OncoHub ===== */
+        // Ngưỡng tham khảo liều tích lũy theo diện tích da (mg/m²) cho thuốc có độc tính tích lũy.
+        // Chỉ để cảnh báo; quyết định lâm sàng thuộc bác sĩ điều trị.
+        window.CUMULATIVE_DOSE_LIMITS = [
+            { match: /doxorubicin|adriamycin/i, limit: 450, note: 'độc tính tim' },
+            { match: /epirubicin/i, limit: 900, note: 'độc tính tim' },
+            { match: /oxaliplatin/i, limit: 850, note: 'độc tính thần kinh ngoại biên' }
+        ];
+
+        window.normalizeOncoHubCumulative = function(list) {
+            return (Array.isArray(list) ? list : [])
+                .filter(d => d && d.drug && Number(d.total) > 0)
+                .map(d => ({ drug: String(d.drug).trim(), total: Number(d.total), unit: String(d.unit || 'mg') }))
+                .sort((a, b) => a.drug.localeCompare(b.drug, 'vi'));
+        };
+
+        /** Độc tính OncoHub chưa có trong OncoCare (theo ngày + tên độc tính). */
+        window.newOncoHubToxicityItems = function(rec, patient) {
+            const existing = new Set();
+            (Array.isArray(patient?.toxicityAssessments) ? patient.toxicityAssessments : []).forEach(a =>
+                (a.items || []).forEach(i => existing.add(`${a.date}|${oncohubNorm(i.organ)}`)));
+            const added = [];
+            (Array.isArray(rec?.toxicity) ? rec.toxicity : []).forEach(t => {
+                if (!/^\d{4}-\d{2}-\d{2}$/.test(String(t?.date || ''))) return;
+                (t.items || []).forEach(i => {
+                    const grade = Number(i?.grade);
+                    if (!i?.term || !(grade >= 1 && grade <= 5)) return;
+                    const key = `${t.date}|${oncohubNorm(i.term)}`;
+                    if (existing.has(key)) return;
+                    existing.add(key);
+                    added.push({ date: t.date, cycleNumber: t.cycleNumber ?? null, organ: String(i.term).trim(), grade });
+                });
+            });
+            return added;
+        };
+
+        /** Ghép độc tính OncoHub vào danh sách OncoCare: không sửa mục đã có, gộp theo ngày. */
+        window.mergeOncoHubToxicity = function(assessments, addedItems) {
+            const result = (Array.isArray(assessments) ? assessments : []).map(a => ({ ...a, items: [...(a.items || [])] }));
+            addedItems.forEach(item => {
+                let day = result.find(a => a.date === item.date);
+                if (!day) {
+                    day = { date: item.date, recordedAt: Date.now(), items: [], source: 'oncohub' };
+                    if (item.cycleNumber != null) day.cycleNumber = item.cycleNumber;
+                    result.push(day);
+                }
+                if (day.items.some(i => oncohubNorm(i.organ) === oncohubNorm(item.organ))) return;
+                day.items.push({ organ: item.organ, grade: item.grade, description: '', source: 'oncohub' });
+            });
+            return result.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+        };
+
+        window.renderCumulativeDoses = function(p) {
+            const box = document.getElementById('detCumulativeBox');
+            const el = document.getElementById('detCumulative');
+            if (!box || !el) return;
+            const list = window.normalizeOncoHubCumulative(p?.oncohubCumulativeDoses);
+            if (!list.length) { box.classList.add('hidden'); el.innerHTML = ''; return; }
+            const bsa = Number(p?.bsa) > 0 ? Number(p.bsa) : 0;
+            el.innerHTML = list.map(d => {
+                const ref = window.CUMULATIVE_DOSE_LIMITS.find(l => l.match.test(d.drug));
+                const perM2 = bsa && d.unit.toLowerCase() === 'mg' ? d.total / bsa : 0;
+                const pct = ref && perM2 ? perM2 / ref.limit : 0;
+                const tone = pct >= 1 ? 'text-rose-700 bg-rose-50 border-rose-200' : pct >= 0.8 ? 'text-amber-800 bg-amber-50 border-amber-200' : 'text-slate-700 bg-slate-50 border-slate-200';
+                const bar = ref && perM2 ? `<div class="h-1.5 rounded-full bg-slate-200 overflow-hidden mt-1"><div class="h-full" style="background:${pct >= 1 ? '#e11d48' : pct >= 0.8 ? '#f59e0b' : '#14b8a6'};width:${Math.min(100, Math.round(pct * 100))}%"></div></div>` : '';
+                return `<div class="rounded-lg border px-2 py-1.5 ${tone}">
+                    <div class="flex items-center justify-between gap-2 flex-wrap"><strong>${escapeHtml(d.drug)}</strong>
+                    <span><strong>${escapeHtml(d.total.toLocaleString('vi-VN'))} ${escapeHtml(d.unit)}</strong>${perM2 ? ` · ≈ ${Math.round(perM2).toLocaleString('vi-VN')} mg/m²` : ''}</span></div>
+                    ${ref && perM2 ? `<div class="text-[11px] mt-0.5">${Math.round(pct * 100)}% ngưỡng tham khảo ${ref.limit} mg/m² (${escapeHtml(ref.note)})${pct >= 1 ? ' – đã vượt ngưỡng' : pct >= 0.8 ? ' – gần ngưỡng' : ''}</div>${bar}` : ''}
+                </div>`;
+            }).join('') + `<div class="text-[11px] text-slate-500">${bsa ? `mg/m² ước tính theo BSA hiện tại ${bsa.toFixed(2)} m². ` : ''}Ngưỡng chỉ để tham khảo. Cập nhật từ OncoHub: ${escapeHtml(p.oncohubCumulativeUpdatedAt ? new Date(p.oncohubCumulativeUpdatedAt).toLocaleString('vi-VN') : '-')}</div>`;
+            box.classList.remove('hidden');
+        };
+
         window.diffOncoHubWithPatient = function(rec, p) {
             const changes = [];
             const add = (field, label, from, to) => changes.push({ field, label, from: from ?? '', to });
@@ -8591,6 +8671,18 @@
             if (Number(rec.weight) > 0 && Number(rec.weight) !== Number(p.weight)) add('weight', 'Cân nặng (kg)', p.weight, String(rec.weight));
             const diag = [rec.icd, rec.diagnosis].filter(Boolean).join(' ').trim();
             if (diag && !String(p.diagnosis || '').trim()) add('diagnosis', 'Chẩn đoán', '', diag);
+            const cum = window.normalizeOncoHubCumulative(rec.cumulativeDoses);
+            const cumOld = window.normalizeOncoHubCumulative(p.oncohubCumulativeDoses);
+            if (cum.length && JSON.stringify(cum) !== JSON.stringify(cumOld)) {
+                const fmt = (l) => l.map(d => `${d.drug} ${d.total.toLocaleString('vi-VN')} ${d.unit}`).join(', ');
+                add('oncohubCumulativeDoses', 'Liều tích lũy', fmt(cumOld), fmt(cum));
+                changes[changes.length - 1].value = cum;
+            }
+            const tox = window.newOncoHubToxicityItems(rec, p);
+            if (tox.length) {
+                add('toxicityAssessments', 'Độc tính (thêm)', '', tox.map(t => `${window.formatOncoHubDate(t.date)} ${t.organ} độ ${t.grade}`).join('; '));
+                changes[changes.length - 1].count = tox.length;
+            }
             return changes;
         };
 
@@ -8631,6 +8723,17 @@
                 };
                 changes.forEach(c => {
                     if (c.field === 'diagnosis' && String(remote.diagnosis || '').trim()) return;
+                    if (c.field === 'oncohubCumulativeDoses') {
+                        update.oncohubCumulativeDoses = window.normalizeOncoHubCumulative(rec.cumulativeDoses);
+                        update.oncohubCumulativeUpdatedAt = rec.updatedAt || '';
+                        return;
+                    }
+                    if (c.field === 'toxicityAssessments') {
+                        // Tính lại trên dữ liệu mới nhất trong transaction, không ghi đè độc tính đã có.
+                        const added = window.newOncoHubToxicityItems(rec, remote);
+                        if (added.length) update.toxicityAssessments = window.mergeOncoHubToxicity(remote.toxicityAssessments, added);
+                        return;
+                    }
                     update[c.field] = c.to;
                 });
                 if (update.patientId) {
@@ -8684,7 +8787,9 @@
                 historyLogs: [],
                 latestFollowUp: null,
                 responseAssessments: [],
-                toxicityAssessments: [],
+                toxicityAssessments: window.mergeOncoHubToxicity([], window.newOncoHubToxicityItems(rec, null)),
+                oncohubCumulativeDoses: window.normalizeOncoHubCumulative(rec.cumulativeDoses),
+                oncohubCumulativeUpdatedAt: rec.updatedAt || '',
                 oncohubRecordId: rec.id,
                 oncohubSyncedUpdatedAt: rec.updatedAt || '',
                 createdAt: serverTimestamp(),

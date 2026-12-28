@@ -67,6 +67,13 @@ Admin OncoCare mở **Cài đặt → Đồng bộ từ OncoHub**:
   - Mã y tế mới: thành mã chính; mã cũ vào `previousPatientIds`, nhật ký có `method: 'CHANGE', source: 'oncohub'`.
   - Họ tên, giới, năm sinh, chiều cao, cân nặng: lấy theo OncoHub. Chẩn đoán chỉ điền nếu OncoCare còn trống.
   - Nếu OncoHub còn gửi một mã mà OncoCare đã đổi đi thì không quay về mã cũ.
+  - **Liều tích lũy** (`cumulativeDoses`): lưu nguyên danh sách vào `oncohubCumulativeDoses`
+    (bỏ thuốc có tổng ≤ 0), kèm `oncohubCumulativeUpdatedAt`. Chi tiết bệnh nhân hiện tổng mg,
+    ước tính mg/m² theo BSA hiện tại, và cảnh báo so với ngưỡng tham khảo:
+    Doxorubicin 450, Epirubicin 900, Oxaliplatin 850 mg/m² (vàng từ 80%, đỏ từ 100%).
+  - **Độc tính** (`toxicity`): chỉ **thêm** mục chưa có (so theo ngày + tên độc tính, không phân biệt hoa thường)
+    vào `toxicityAssessments`; gộp vào ngày đã có; không bao giờ sửa hay xóa độc tính đã ghi trong OncoCare.
+    Bỏ mục có grade ngoài 1–5 hoặc ngày sai dạng. Mục thêm từ OncoHub có `source: 'oncohub'`.
 - **Bệnh nhân mới** (không khớp mã nào): "Tạo hồ sơ mới", document ID = mã y tế.
   Nếu trùng họ tên + giới + năm sinh với một hồ sơ có mã khác: hỏi "Cùng người, dùng mã mới" / "Người khác, tạo hồ sơ mới".
 - "Bỏ qua": không hiện lại cho đến khi OncoHub gửi bản có `updatedAt` mới hơn.
