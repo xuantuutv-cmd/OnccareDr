@@ -1609,6 +1609,10 @@
             <button id="btnStats" type="button" onclick="window.closeAccountSettingsMenu(); window.openStatsModal()" class="hidden w-full px-3 py-2.5 rounded-lg bg-slate-50 hover:bg-teal-50 border border-slate-200 text-slate-700 font-semibold text-left transition flex items-center gap-2">
                 <svg class="lucide lucide-pie-chart text-teal-600 shrink-0" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg> Thống kê
             </button>
+            <button id="btnOncoHubSync" type="button" onclick="window.closeAccountSettingsMenu(); window.openOncoHubSyncModal()" class="hidden w-full px-3 py-2.5 rounded-lg bg-slate-50 hover:bg-indigo-50 border border-slate-200 text-slate-700 font-semibold text-left transition flex items-center gap-2">
+                <svg class="text-indigo-600 shrink-0" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+                Đồng bộ từ OncoHub
+            </button>
             <button type="button" onclick="window.logoutGoogle()" class="w-full px-3 py-2.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-semibold text-left transition flex items-center gap-2">
                 <svg class="lucide lucide-log-out text-rose-600 shrink-0" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg> Đăng xuất
             </button>
@@ -2332,6 +2336,19 @@
                                 <div><span class="text-slate-400 font-semibold">Giới tính:</span> <span id="txtGender" class="font-semibold text-slate-700">-</span></div>
                                 <div><span class="text-slate-400 font-semibold">Năm sinh:</span> <span id="txtBirthYear" class="font-semibold text-slate-700">-</span></div>
                             </div>
+                        </div>
+
+                        <div id="oncohubBox" class="rounded-lg border border-indigo-200 bg-indigo-50/60 p-2.5 space-y-2">
+                            <div class="flex items-center justify-between gap-2 flex-wrap">
+                                <span class="text-[12px] font-semibold text-indigo-900">Dữ liệu hóa trị từ OncoHub</span>
+                                <button type="button" id="btnOncoHubLookup" onclick="window.lookupOncoHubForForm()"
+                                    class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-300 bg-white text-indigo-800 font-bold text-[12px] hover:bg-indigo-50 transition shadow-sm min-h-[36px]"
+                                    title="Tra cứu dữ liệu hóa trị OncoHub theo Mã BN (gồm cả mã cũ)">
+                                    <svg class="shrink-0" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                                    Lấy từ OncoHub
+                                </button>
+                            </div>
+                            <div id="oncohubResult" class="hidden text-[12px] text-slate-700 space-y-1.5"></div>
                         </div>
 
                         <div class="grid grid-cols-3 gap-2 bg-teal-50/50 p-2.5 rounded-lg border border-teal-100">
@@ -3260,6 +3277,26 @@
     <!-- ========================================== -->
     <!-- MODUN 7: MODAL QUẢN LÝ THÀNH VIÊN -->
     <!-- ========================================== -->
+    <div id="oncohubSyncModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 flex flex-col custom-scrollbar">
+            <div class="bg-slate-800 text-white p-4 px-5 flex items-center justify-between gap-3 sticky top-0 z-10">
+                <h3 class="font-bold text-base">Đồng bộ thông tin bệnh nhân từ OncoHub</h3>
+                <button type="button" onclick="window.closeOncoHubSyncModal()" title="Đóng" aria-label="Đóng cửa sổ đồng bộ OncoHub" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 font-bold text-sm min-h-[40px]">Đóng</button>
+            </div>
+            <div class="p-4 sm:p-5 space-y-3 text-[13px]">
+                <p class="text-slate-500">OncoHub gửi thông tin bệnh nhân lên. Hồ sơ đã có thì cập nhật (đổi mã y tế vẫn giữ mã cũ); chưa có thì tạo hồ sơ mới. Chỉ ghi khi Admin bấm xác nhận.</p>
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span id="oncohubSyncSummary" class="font-semibold text-slate-700">Đang tải…</span>
+                    <div class="flex gap-2">
+                        <button type="button" onclick="window.loadOncoHubSync()" class="px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold text-slate-700 hover:bg-slate-50 min-h-[40px]">Tải lại</button>
+                        <button type="button" id="btnOncoHubApplyAll" onclick="window.applyAllOncoHubUpdates()" class="px-3 py-2 rounded-lg bg-indigo-600 text-white font-bold hover:bg-indigo-700 min-h-[40px] disabled:opacity-50">Cập nhật tất cả hồ sơ đã có</button>
+                    </div>
+                </div>
+                <div id="oncohubSyncList" class="space-y-2"></div>
+            </div>
+        </div>
+    </div>
+
     <div id="userManagementModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
         <div class="bg-white rounded-2xl max-w-5xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 flex flex-col custom-scrollbar">
             <div class="bg-slate-800 text-white p-4 px-6 flex items-center justify-between sticky top-0 z-10">
@@ -4431,6 +4468,8 @@
 
             document.getElementById('npId').value = "";
             window.renderPreviousPatientIds?.(null);
+            window._oncohubLastRecord = null;
+            window.renderOncoHubRecord?.(null);
             document.getElementById('npName').value = "";
             document.getElementById('npGender').value = "";
             document.getElementById('npBirthYear').value = "";
@@ -5555,6 +5594,7 @@
                     adminCrown.classList.remove('flex');
                     btnStats.classList.toggle('hidden', !window.canUseOncoCare);
                     btnUserMgmt.classList.toggle('hidden', !isAdmin);
+                    document.getElementById('btnOncoHubSync')?.classList.toggle('hidden', !isAdmin);
                     searchInput.disabled = !window.canUseOncoCare;
                     btnSearchPatient.disabled = !window.canUseOncoCare;
                     // Keep the button clickable for signed-in users so the handler can
@@ -6701,6 +6741,8 @@
                 document.getElementById('txtBirthYear').innerText = p.birthYear || '-';
             }
             window.renderPreviousPatientIds(p);
+            window._oncohubLastRecord = null;
+            window.renderOncoHubRecord(null);
 
             document.getElementById('npHeight').value = p.height || '';
             document.getElementById('npWeight').value = p.weight || '';
@@ -8312,6 +8354,7 @@
             log.push({
                 from: oldId,
                 to: nextId,
+                method: 'CHANGE',
                 changedAt: new Date().toISOString(),
                 changedBy: currentUser ? currentUser.email : ''
             });
@@ -8352,6 +8395,406 @@
                 el.textContent = text;
                 el.classList.toggle('hidden', !text);
             });
+        };
+
+        /**
+         * OncoHub (máy chủ trong LAN bệnh viện) tự đẩy dữ liệu hóa trị lên Firestore,
+         * collection "oncohubChemo" (chỉ đọc với OncoCare, xem firestore.rules).
+         * OncoCare chỉ đọc và cho người dùng chọn điền vào form; không tự ghi đè hồ sơ.
+         */
+        window.ONCOHUB_COLLECTION = 'oncohubChemo';
+        window._oncohubLastRecord = null;
+
+        window.findOncoHubRecords = async function(codes) {
+            const unique = [...new Set((codes || []).map(c => String(c || '').trim()).filter(Boolean))];
+            if (!unique.length) return [];
+            const col = collection(db, window.ONCOHUB_COLLECTION);
+            const snapshots = await Promise.all(unique.flatMap(code => [
+                getDocs(query(col, where('medicalId', '==', code))),
+                getDocs(query(col, where('previousMedicalIds', 'array-contains', code)))
+            ]));
+            const byId = new Map();
+            snapshots.forEach(snap => snap.docs.forEach(d => byId.set(d.id, { id: d.id, ...d.data() })));
+            return [...byId.values()].sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+        };
+
+        window.formatOncoHubDate = function(value) {
+            const m = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+            return m ? `${m[3]}/${m[2]}/${m[1]}` : String(value || '');
+        };
+
+        window.renderOncoHubRecord = function(rec, patient) {
+            const box = document.getElementById('oncohubResult');
+            if (!box) return;
+            if (!rec) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+            const e = (v) => escapeHtml(v == null || v === '' ? '-' : String(v));
+            const tnm = rec.tnm && (rec.tnm.T || rec.tnm.N || rec.tnm.M)
+                ? `${rec.tnm.T || ''}${rec.tnm.N || ''}${rec.tnm.M || ''}${rec.tnm.stage ? ' – GĐ ' + rec.tnm.stage : ''}` : '';
+            const diffs = [];
+            if (patient) {
+                const norm = (v) => String(v ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi');
+                if (rec.name && patient.name && norm(rec.name) !== norm(patient.name)) diffs.push(`Họ tên OncoHub: ${rec.name}`);
+                if (rec.gender && patient.gender && rec.gender !== patient.gender) diffs.push(`Giới OncoHub: ${rec.gender}`);
+                if (rec.birthYear && patient.birthYear && String(rec.birthYear) !== String(patient.birthYear)) diffs.push(`Năm sinh OncoHub: ${rec.birthYear}`);
+                if (rec.medicalId && patient.patientId && String(rec.medicalId) !== String(patient.patientId)) diffs.push(`Mã y tế OncoHub: ${rec.medicalId}`);
+            }
+            const cycles = Array.isArray(rec.cycles) ? [...rec.cycles].sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))) : [];
+            const cycleRows = cycles.slice(0, 6).map(c => {
+                const drugs = Array.isArray(c.drugs) ? c.drugs.map(d => `${d.name || ''} ${d.dose ?? ''}${d.unit ? ' ' + d.unit : ''}`.trim()).join(', ') : '';
+                return `<li><strong>CK ${e(c.cycleNumber)}</strong> · ${e(window.formatOncoHubDate(c.date))}${drugs ? ' · ' + escapeHtml(drugs) : ''}</li>`;
+            }).join('');
+            box.innerHTML = `
+                <div class="grid grid-cols-2 gap-x-3 gap-y-0.5">
+                    <div><span class="text-slate-500">Họ tên:</span> <strong>${e(rec.name)}</strong></div>
+                    <div><span class="text-slate-500">Mã y tế:</span> <strong>${e(rec.medicalId)}</strong></div>
+                    <div><span class="text-slate-500">Giới:</span> ${e(rec.gender)}</div>
+                    <div><span class="text-slate-500">Năm sinh:</span> ${e(rec.birthYear)}</div>
+                    <div><span class="text-slate-500">Cao/Nặng:</span> ${e(rec.height)} cm / ${e(rec.weight)} kg</div>
+                    <div><span class="text-slate-500">Phác đồ:</span> <strong>${e(rec.protocol)}</strong></div>
+                </div>
+                <div><span class="text-slate-500">Chẩn đoán:</span> ${e([rec.icd, rec.diagnosis].filter(Boolean).join(' '))}${tnm ? ' · TNM ' + escapeHtml(tnm) : ''}</div>
+                ${rec.nextAppointment ? `<div><span class="text-slate-500">Hẹn tiếp:</span> <strong>${e(window.formatOncoHubDate(rec.nextAppointment))}</strong></div>` : ''}
+                ${cycleRows ? `<div><span class="text-slate-500">Chu kỳ gần nhất${cycles.length > 6 ? ` (6/${cycles.length})` : ''}:</span><ul class="list-disc pl-5 mt-0.5 space-y-0.5">${cycleRows}</ul></div>` : ''}
+                ${diffs.length ? `<div class="rounded border border-amber-300 bg-amber-50 p-1.5 text-amber-900"><strong>Khác với hồ sơ OncoCare:</strong> ${diffs.map(escapeHtml).join(' · ')}</div>` : ''}
+                <div class="flex items-center justify-between gap-2 flex-wrap pt-0.5">
+                    <span class="text-[11px] text-slate-500">Cập nhật từ OncoHub: ${e(rec.updatedAt ? new Date(rec.updatedAt).toLocaleString('vi-VN') : '')}</span>
+                    <button type="button" onclick="window.applyOncoHubToForm()" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white font-bold text-[12px] hover:bg-indigo-700 min-h-[36px]">Điền vào form</button>
+                </div>`;
+            box.classList.remove('hidden');
+        };
+
+        window.lookupOncoHubForForm = async function() {
+            if (!window.canUseOncoCare) return;
+            const docId = document.getElementById('editDocId')?.value || '';
+            const patient = docId ? cachedPatientsList.find(p => p.id === docId) : null;
+            const typedId = document.getElementById('npId')?.value.trim() || '';
+            const codes = [typedId, patient?.patientId, ...window.getPatientPreviousIds(patient)];
+            if (!codes.some(Boolean)) {
+                alert('Vui lòng nhập Mã BN trước khi lấy dữ liệu từ OncoHub.');
+                document.getElementById('npId')?.focus();
+                return;
+            }
+            const btn = document.getElementById('btnOncoHubLookup');
+            if (btn) btn.disabled = true;
+            try {
+                const records = await window.findOncoHubRecords(codes);
+                window._oncohubLastRecord = records[0] || null;
+                if (!records.length) {
+                    window.renderOncoHubRecord(null);
+                    window.showToast('OncoHub chưa có dữ liệu hóa trị cho mã này.');
+                    return;
+                }
+                window.renderOncoHubRecord(records[0], patient);
+                if (records.length > 1) window.showToast(`OncoHub có ${records.length} hồ sơ khớp mã; đang hiện hồ sơ cập nhật gần nhất.`);
+            } catch (err) {
+                console.error('Lỗi đọc dữ liệu OncoHub:', err);
+                window.showToast('❌ Không đọc được dữ liệu OncoHub: ' + err.message);
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        };
+
+        /** Chỉ điền ô đang trống; thông tin hành chính của hồ sơ đã có thì không đổi. */
+        window.applyOncoHubToForm = function() {
+            const rec = window._oncohubLastRecord;
+            if (!rec) return;
+            const isNew = !document.getElementById('editDocId')?.value;
+            const filled = [];
+            const setIfEmpty = (id, value, label) => {
+                const el = document.getElementById(id);
+                if (!el || value == null || value === '' || String(el.value || '').trim()) return;
+                el.value = String(value);
+                filled.push(label);
+            };
+            if (isNew) {
+                setIfEmpty('npId', /^\d{8}$/.test(String(rec.medicalId || '')) ? rec.medicalId : '', 'Mã BN');
+                setIfEmpty('npName', rec.name, 'Họ tên');
+                setIfEmpty('npGender', ['Nam', 'Nữ'].includes(rec.gender) ? rec.gender : '', 'Giới tính');
+                setIfEmpty('npBirthYear', rec.birthYear, 'Năm sinh');
+            }
+            setIfEmpty('npHeight', rec.height, 'Chiều cao');
+            setIfEmpty('npWeight', rec.weight, 'Cân nặng');
+            setIfEmpty('npDiagnosis', [rec.icd, rec.diagnosis].filter(Boolean).join(' '), 'Chẩn đoán');
+            if (rec.tnm && !document.getElementById('npTNMT')?.value) {
+                // Giống khi mở hồ sơ: xác định nhóm ICD để nạp danh sách T/N/M trước khi chọn.
+                window._lastTNMGroupKey = null;
+                window.updateTNMStage?.({ syncDiagnosis: false });
+                const setSelect = (id, v) => {
+                    const el = document.getElementById(id);
+                    if (el && v && [...el.options].some(o => o.value === v)) { el.value = v; return true; }
+                    return false;
+                };
+                const ok = [setSelect('npTNMT', rec.tnm.T), setSelect('npTNMN', rec.tnm.N), setSelect('npTNMM', rec.tnm.M)];
+                if (ok.some(Boolean)) {
+                    filled.push('TNM');
+                    window.updateTNMStage?.({ syncDiagnosis: false });
+                }
+            }
+            window.calculateBSAandDoses?.();
+            if (filled.length) window.hasPendingPatientChanges = true;
+            window.showToast(filled.length
+                ? `Đã điền từ OncoHub: ${filled.join(', ')}. Kiểm tra lại rồi bấm Lưu.`
+                : 'Không có ô trống nào cần điền; dữ liệu OncoCare được giữ nguyên.');
+        };
+
+        /* ===== Đồng bộ OncoHub → hồ sơ OncoCare (bệnh nhân cũ: cập nhật; bệnh nhân mới: tạo) ===== */
+        const oncohubNorm = (v) => String(v ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi');
+        window._oncohubSyncItems = [];
+
+        window.matchOncoHubToPatient = function(rec, patients = cachedPatientsList) {
+            const byRecord = patients.find(p => p.oncohubRecordId && p.oncohubRecordId === rec.id);
+            if (byRecord) return byRecord;
+            const codes = [rec.medicalId, ...(Array.isArray(rec.previousMedicalIds) ? rec.previousMedicalIds : [])]
+                .map(c => String(c || '').trim()).filter(Boolean);
+            return patients.find(p => codes.some(c => p.id === c || window.patientMatchesId(p, c))) || null;
+        };
+
+        /** Hồ sơ có thể là cùng người (cùng họ tên + giới + năm sinh) dù mã y tế khác hẳn. */
+        window.findOncoHubSuspect = function(rec, patients = cachedPatientsList) {
+            if (!rec.name || !rec.gender || !rec.birthYear) return null;
+            return patients.find(p => oncohubNorm(p.name) === oncohubNorm(rec.name)
+                && p.gender === rec.gender && String(p.birthYear || '') === String(rec.birthYear)) || null;
+        };
+
+        window.diffOncoHubWithPatient = function(rec, p) {
+            const changes = [];
+            const add = (field, label, from, to) => changes.push({ field, label, from: from ?? '', to });
+            const newId = String(rec.medicalId || '').trim();
+            // Bỏ qua nếu OncoHub còn dùng một mã mà OncoCare đã đổi đi (tránh quay về mã cũ).
+            if (/^\d{8}$/.test(newId) && String(p.patientId || '') !== newId && !window.getPatientPreviousIds(p).includes(newId)) {
+                add('patientId', 'Mã y tế', p.patientId, newId);
+            }
+            if (rec.name && oncohubNorm(rec.name) !== oncohubNorm(p.name)) add('name', 'Họ tên', p.name, String(rec.name).trim());
+            if (['Nam', 'Nữ'].includes(rec.gender) && rec.gender !== p.gender) add('gender', 'Giới tính', p.gender, rec.gender);
+            if (rec.birthYear && String(rec.birthYear) !== String(p.birthYear ?? '')) add('birthYear', 'Năm sinh', p.birthYear, Number(rec.birthYear));
+            if (Number(rec.height) > 0 && Number(rec.height) !== Number(p.height)) add('height', 'Chiều cao (cm)', p.height, String(rec.height));
+            if (Number(rec.weight) > 0 && Number(rec.weight) !== Number(p.weight)) add('weight', 'Cân nặng (kg)', p.weight, String(rec.weight));
+            const diag = [rec.icd, rec.diagnosis].filter(Boolean).join(' ').trim();
+            if (diag && !String(p.diagnosis || '').trim()) add('diagnosis', 'Chẩn đoán', '', diag);
+            return changes;
+        };
+
+        window.classifyOncoHubRecords = function(records, patients = cachedPatientsList, ignored = {}) {
+            return records.map(rec => {
+                const patient = window.matchOncoHubToPatient(rec, patients);
+                if (!patient) {
+                    const suspect = window.findOncoHubSuspect(rec, patients);
+                    return { status: 'new', rec, suspect, suspectChanges: suspect ? window.diffOncoHubWithPatient(rec, suspect) : [] };
+                }
+                const changes = window.diffOncoHubWithPatient(rec, patient);
+                return { status: changes.length ? 'update' : 'same', rec, patient, changes };
+            }).filter(item => item.status !== 'same' && ignored[item.rec.id] !== (item.rec.updatedAt || ''));
+        };
+
+        const oncohubBsa = (h, w) => {
+            const hn = Number(h), wn = Number(w);
+            return hn > 0 && wn > 0 ? Math.sqrt(hn * wn / 3600).toFixed(2) : undefined;
+        };
+
+        window.applyOncoHubUpdate = async function(rec, patient, changes) {
+            const idChange = changes.find(c => c.field === 'patientId');
+            if (idChange) {
+                const conflict = await window.findPatientIdConflict(idChange.to, patient.id);
+                if (conflict) throw new Error(window.describePatientIdConflict(conflict, idChange.to));
+            }
+            const ref = doc(db, 'patients', patient.id);
+            let merged = null;
+            await runTransaction(db, async (transaction) => {
+                const snap = await transaction.get(ref);
+                if (!snap.exists()) throw new Error('PATIENT_NOT_FOUND');
+                const remote = snap.data();
+                const update = {
+                    oncohubRecordId: rec.id,
+                    oncohubSyncedUpdatedAt: rec.updatedAt || '',
+                    updatedAt: serverTimestamp(),
+                    updatedByEmail: currentUser ? currentUser.email : ''
+                };
+                changes.forEach(c => {
+                    if (c.field === 'diagnosis' && String(remote.diagnosis || '').trim()) return;
+                    update[c.field] = c.to;
+                });
+                if (update.patientId) {
+                    const idFields = window.buildPatientIdChangeFields(remote, update.patientId);
+                    const lastLog = idFields.patientIdChangeLog?.[idFields.patientIdChangeLog.length - 1];
+                    if (lastLog) lastLog.source = 'oncohub';
+                    Object.assign(update, idFields);
+                }
+                if (update.height || update.weight) {
+                    const bsa = oncohubBsa(update.height ?? remote.height, update.weight ?? remote.weight);
+                    if (bsa) update.bsa = bsa;
+                }
+                const clean = window.cleanPayload(update);
+                transaction.update(ref, clean);
+                merged = { ...remote, id: patient.id, ...clean };
+            });
+            const idx = cachedPatientsList.findIndex(p => p.id === patient.id);
+            if (idx >= 0) cachedPatientsList[idx] = merged; else cachedPatientsList.push(merged);
+            return merged;
+        };
+
+        window.createPatientFromOncoHub = async function(rec) {
+            const id = String(rec.medicalId || '').trim();
+            if (!/^\d{8}$/.test(id)) throw new Error(`Mã y tế OncoHub "${id}" không đúng 8 chữ số.`);
+            const previous = (Array.isArray(rec.previousMedicalIds) ? rec.previousMedicalIds : [])
+                .map(c => String(c || '').trim()).filter(c => c && c !== id);
+            for (const code of [id, ...previous]) {
+                const conflict = await window.findPatientIdConflict(code, null);
+                if (conflict) throw new Error(window.describePatientIdConflict(conflict, code));
+            }
+            const tnm = rec.tnm && rec.tnm.T && rec.tnm.N && rec.tnm.M
+                ? { prefix: rec.tnm.prefix || 'c', T: rec.tnm.T, N: rec.tnm.N, M: rec.tnm.M, stage: rec.tnm.stage || '' } : null;
+            const payload = window.cleanPayload({
+                patientId: id,
+                previousPatientIds: previous,
+                name: String(rec.name || '').trim(),
+                gender: ['Nam', 'Nữ'].includes(rec.gender) ? rec.gender : '',
+                birthYear: rec.birthYear ? Number(rec.birthYear) : '',
+                height: Number(rec.height) > 0 ? String(rec.height) : '',
+                weight: Number(rec.weight) > 0 ? String(rec.weight) : '',
+                bsa: oncohubBsa(rec.height, rec.weight) || '',
+                diagnosis: [rec.icd, rec.diagnosis].filter(Boolean).join(' ').trim(),
+                tnm,
+                subDiagnosesList: [],
+                subDiagnosis: '',
+                protocol: String(rec.protocol || ''),
+                protocolKey: '',
+                cycles: [],
+                markers: [],
+                ihc: null,
+                historyLogs: [],
+                latestFollowUp: null,
+                responseAssessments: [],
+                toxicityAssessments: [],
+                oncohubRecordId: rec.id,
+                oncohubSyncedUpdatedAt: rec.updatedAt || '',
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+                updatedByEmail: currentUser ? currentUser.email : ''
+            });
+            if (!payload.name) throw new Error('Bản ghi OncoHub thiếu họ tên.');
+            const ref = doc(db, 'patients', id);
+            await runTransaction(db, async (transaction) => {
+                const existing = await transaction.get(ref);
+                if (existing.exists()) throw new Error('PATIENT_CODE_EXISTS');
+                transaction.set(ref, payload);
+            });
+            const created = { id, ...payload };
+            cachedPatientsList.push(created);
+            return created;
+        };
+
+        const oncohubIgnoredKey = 'oncocare.oncohubIgnored';
+        const readOncoHubIgnored = () => { try { return JSON.parse(localStorage.getItem(oncohubIgnoredKey) || '{}'); } catch { return {}; } };
+
+        window.renderOncoHubSyncList = function() {
+            const list = document.getElementById('oncohubSyncList');
+            const summary = document.getElementById('oncohubSyncSummary');
+            const items = window._oncohubSyncItems;
+            const nUpdate = items.filter(i => i.status === 'update').length;
+            const nNew = items.filter(i => i.status === 'new').length;
+            summary.textContent = items.length ? `${nUpdate} hồ sơ cần cập nhật · ${nNew} bệnh nhân mới` : 'Không có thay đổi nào từ OncoHub.';
+            document.getElementById('btnOncoHubApplyAll').disabled = nUpdate === 0;
+            const e = (v) => escapeHtml(v == null || v === '' ? '—' : String(v));
+            const changeList = (changes) => changes.map(c => `<li><span class="text-slate-500">${e(c.label)}:</span> <s class="text-slate-400">${e(c.from)}</s> → <strong>${e(c.to)}</strong></li>`).join('');
+            list.innerHTML = items.map((item, i) => {
+                const r = item.rec;
+                const head = `<div class="flex items-start justify-between gap-2 flex-wrap">
+                    <div class="min-w-0"><div class="font-bold text-slate-900">${e(r.name)}</div>
+                    <div class="text-[12px] text-slate-500">Mã y tế OncoHub: <strong class="text-blue-700">${e(r.medicalId)}</strong>${Array.isArray(r.previousMedicalIds) && r.previousMedicalIds.length ? ` · mã cũ: ${e(r.previousMedicalIds.join(', '))}` : ''} · ${e(r.gender)} · ${e(r.birthYear)}</div></div>
+                    <span class="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-bold ${item.status === 'new' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${item.status === 'new' ? 'Bệnh nhân mới' : 'Cập nhật'}</span></div>`;
+                let body = '';
+                let actions = '';
+                if (item.status === 'update') {
+                    body = `<div class="text-[12px] text-slate-500">Hồ sơ OncoCare: ${e(item.patient.patientId)} – ${e(item.patient.name)}</div><ul class="text-[12px] space-y-0.5">${changeList(item.changes)}</ul>`;
+                    actions = `<button type="button" data-act="update" data-i="${i}" class="px-3 py-2 rounded-lg bg-indigo-600 text-white font-bold min-h-[40px]">Cập nhật hồ sơ</button>`;
+                } else {
+                    if (item.suspect) {
+                        body = `<div class="rounded border border-amber-300 bg-amber-50 p-2 text-[12px] text-amber-900">Có thể cùng người với hồ sơ <strong>${e(item.suspect.patientId)} – ${e(item.suspect.name)}</strong> (cùng họ tên, giới, năm sinh).${item.suspectChanges.length ? `<ul class="mt-1 space-y-0.5">${changeList(item.suspectChanges)}</ul>` : ''}</div>`;
+                        actions += `<button type="button" data-act="same" data-i="${i}" class="px-3 py-2 rounded-lg bg-indigo-600 text-white font-bold min-h-[40px]">Cùng người, dùng mã mới</button>`;
+                    }
+                    actions += `<button type="button" data-act="create" data-i="${i}" class="px-3 py-2 rounded-lg ${item.suspect ? 'border border-slate-300 bg-white text-slate-700' : 'bg-emerald-600 text-white'} font-bold min-h-[40px]">${item.suspect ? 'Người khác, tạo hồ sơ mới' : 'Tạo hồ sơ mới'}</button>`;
+                }
+                actions += `<button type="button" data-act="ignore" data-i="${i}" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-600 font-semibold min-h-[40px]">Bỏ qua</button>`;
+                return `<div class="rounded-xl border border-slate-200 p-3 space-y-2">${head}${body}<div class="flex flex-wrap gap-2 justify-end">${actions}</div></div>`;
+            }).join('');
+            list.querySelectorAll('button[data-act]').forEach(btn => btn.addEventListener('click', () => window.handleOncoHubSyncAction(btn.dataset.act, Number(btn.dataset.i), btn)));
+        };
+
+        window.loadOncoHubSync = async function() {
+            if (!isAdmin) return;
+            const summary = document.getElementById('oncohubSyncSummary');
+            summary.textContent = 'Đang tải…';
+            document.getElementById('oncohubSyncList').innerHTML = '';
+            try {
+                const snap = await getDocs(collection(db, window.ONCOHUB_COLLECTION));
+                const records = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                window._oncohubSyncItems = window.classifyOncoHubRecords(records, cachedPatientsList, readOncoHubIgnored());
+                window.renderOncoHubSyncList();
+            } catch (err) {
+                console.error('Lỗi tải dữ liệu OncoHub:', err);
+                summary.textContent = 'Không tải được dữ liệu OncoHub: ' + err.message;
+            }
+        };
+
+        window.handleOncoHubSyncAction = async function(act, index, btn) {
+            const item = window._oncohubSyncItems[index];
+            if (!item) return;
+            const r = item.rec;
+            try {
+                if (act === 'ignore') {
+                    const ignored = readOncoHubIgnored();
+                    ignored[r.id] = r.updatedAt || '';
+                    localStorage.setItem(oncohubIgnoredKey, JSON.stringify(ignored));
+                } else if (act === 'update' || act === 'same') {
+                    const patient = act === 'same' ? item.suspect : item.patient;
+                    const changes = act === 'same' ? item.suspectChanges : item.changes;
+                    const lines = changes.map(c => `• ${c.label}: ${c.from || '—'} → ${c.to}`).join('\n');
+                    const ok = await window.showCustomConfirm(`Cập nhật hồ sơ ${patient.patientId} – ${patient.name} theo OncoHub?\n${lines || '(chỉ liên kết với OncoHub)'}${changes.some(c => c.field === 'patientId') ? '\nMã cũ vẫn được lưu lại và vẫn tra cứu được.' : ''}`, 'Xác nhận cập nhật từ OncoHub');
+                    if (!ok) return;
+                    if (btn) btn.disabled = true;
+                    await window.applyOncoHubUpdate(r, patient, changes);
+                    window.showToast(`✅ Đã cập nhật hồ sơ ${r.name || ''} từ OncoHub.`);
+                } else if (act === 'create') {
+                    const ok = await window.showCustomConfirm(`Tạo hồ sơ mới cho ${r.name} (mã ${r.medicalId}) từ OncoHub?`, 'Xác nhận tạo hồ sơ');
+                    if (!ok) return;
+                    if (btn) btn.disabled = true;
+                    await window.createPatientFromOncoHub(r);
+                    window.showToast(`✅ Đã tạo hồ sơ ${r.name || ''} từ OncoHub.`);
+                }
+                window._oncohubSyncItems.splice(index, 1);
+                window.renderOncoHubSyncList();
+            } catch (err) {
+                console.error('Lỗi đồng bộ OncoHub:', err);
+                alert('Không đồng bộ được: ' + (err.message === 'PATIENT_CODE_EXISTS' ? 'mã này đã có hồ sơ.' : err.message));
+                if (btn) btn.disabled = false;
+            }
+        };
+
+        window.applyAllOncoHubUpdates = async function() {
+            const updates = window._oncohubSyncItems.filter(i => i.status === 'update');
+            if (!updates.length) return;
+            const ok = await window.showCustomConfirm(`Cập nhật ${updates.length} hồ sơ đã có theo OncoHub? Bệnh nhân mới vẫn cần xác nhận từng người.`, 'Xác nhận cập nhật hàng loạt');
+            if (!ok) return;
+            const failed = [];
+            for (const item of updates) {
+                try { await window.applyOncoHubUpdate(item.rec, item.patient, item.changes); }
+                catch (err) { failed.push(`${item.rec.name || item.rec.medicalId}: ${err.message}`); }
+            }
+            window.showToast(`Đã cập nhật ${updates.length - failed.length}/${updates.length} hồ sơ từ OncoHub.`);
+            if (failed.length) alert('Một số hồ sơ chưa cập nhật được:\n' + failed.join('\n'));
+            await window.loadOncoHubSync();
+        };
+
+        window.openOncoHubSyncModal = function() {
+            if (!isAdmin) { alert('Chỉ Admin được đồng bộ dữ liệu từ OncoHub.'); return; }
+            const m = document.getElementById('oncohubSyncModal');
+            m.classList.remove('hidden');
+            window.loadOncoHubSync();
+        };
+        window.closeOncoHubSyncModal = function() {
+            document.getElementById('oncohubSyncModal').classList.add('hidden');
+            const searchInput = document.getElementById('searchInput');
+            if (searchInput && searchInput.value.trim()) window.searchPatientByCode();
         };
 
         /**

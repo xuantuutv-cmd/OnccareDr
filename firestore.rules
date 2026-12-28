@@ -56,6 +56,13 @@ service cloud.firestore {
       }
     }
 
+    // Dữ liệu hóa trị do OncoHub (máy chủ LAN bệnh viện) đẩy lên bằng Firebase Admin SDK
+    // (service account, không qua rules). Trình duyệt chỉ được đọc, không ai ghi từ web.
+    match /oncohubChemo/{recordId} {
+      allow read: if canUseOncoCare();
+      allow write: if false;
+    }
+
     match /users/{userId} {
       allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
       allow create: if isAdmin()
