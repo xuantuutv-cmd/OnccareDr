@@ -1216,10 +1216,41 @@
             .search-action { width: 44px; height: 44px; flex-basis: 44px; }
             #patientListSection { padding: .85rem; border-radius: 1.25rem; }
             #patientListSection > div:first-child { flex-wrap: wrap; gap: .65rem; }
-            #patientListSection table { min-width: 800px; }
-            #patientListSection .overflow-x-auto { width: 100%; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
-            #patientListSection th, #patientListSection td { padding: .65rem; }
-            #patientListSection td button { min-width: 44px; min-height: 44px; }
+            /* Kết quả tra cứu: mỗi bệnh nhân là 1 thẻ, không phải kéo ngang để thấy nút thao tác. */
+            #patientListSection :is(colgroup, thead) { display: none; }
+            #patientListSection :is(table, tbody) { display: block; width: 100%; min-width: 0; }
+            #patientListSection tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; padding: .8rem .85rem; border-bottom: 1px solid rgba(148,163,184,.28); }
+            #patientListSection tbody tr:last-child { border-bottom: 0; }
+            #patientListSection tbody td { display: block; padding: 0 !important; white-space: normal !important; overflow: visible; text-overflow: clip; text-align: left !important; min-width: 0; }
+            #patientListSection tbody td[colspan] { flex: 1 1 100%; text-align: center !important; padding: 1.5rem .5rem !important; }
+            #patientListSection tbody td:nth-child(2) { order: 1; flex: 1 1 0; font-size: 15px; }
+            #patientListSection tbody td:nth-child(8) { order: 2; margin-left: auto; }
+            #patientListSection tbody td:nth-child(1) { order: 3; flex: 1 1 100%; font-size: 14px; }
+            #patientListSection tbody td:nth-child(1) > div { display: inline; margin-left: .5rem; }
+            #patientListSection tbody td:nth-child(3) { order: 4; }
+            #patientListSection tbody td:nth-child(4) { order: 5; }
+            #patientListSection tbody td:nth-child(5) { order: 6; flex: 1 1 100%; }
+            #patientListSection tbody td:nth-child(6) { order: 7; flex: 1 1 auto; }
+            #patientListSection tbody td:nth-child(7) { order: 8; }
+            #patientListSection tbody td:is(:nth-child(3), :nth-child(4), :nth-child(6), :nth-child(7)):not([colspan]) { font-size: 12.5px; }
+            #patientListSection tbody td:nth-child(3):not([colspan])::before { content: 'Giới: '; font-weight: 600; opacity: .65; }
+            #patientListSection tbody td:nth-child(4):not([colspan])::before { content: 'Năm sinh: '; font-weight: 600; opacity: .65; }
+            #patientListSection tbody td:nth-child(6):not([colspan])::before { content: 'Phác đồ: '; font-weight: 600; opacity: .65; color: inherit; }
+            #patientListSection tbody td:nth-child(7):not([colspan])::before { content: 'Chu kỳ: '; font-weight: 600; opacity: .65; }
+            #patientListSection .overflow-x-auto { width: 100%; overflow-x: visible; }
+            #patientListSection td button { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+
+            /* Ô ngày: nút lịch nằm trong ô để chữ dd/mm/yyyy không bị cắt ở cột hẹp. */
+            .date-field { width: 100%; }
+            .date-field > input { width: 100%; max-width: none !important; padding-right: 2rem !important; }
+            .date-field > .date-picker-button { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); height: 36px; }
+
+            /* Thanh tab thống kê: xuống 2 dòng thay vì tràn ra ngoài màn hình. */
+            #statsModal div:has(> #btnStatsOverviewTab) { flex-wrap: wrap; gap: .25rem; }
+            #statsModal div:has(> #btnStatsOverviewTab) > button { flex: 1 1 calc(50% - .25rem); min-width: 0; min-height: 40px; padding-inline: .4rem; font-size: 12.5px; }
+
+            /* Vùng chạm đủ lớn cho nút đóng (mac-close) trên màn hình cảm ứng. */
+            .mac-window-controls button.mac-close { width: 28px !important; height: 28px !important; }
 
             :is(#patientFormModal, #patientDetailModal, #statsModal) { height: 100dvh; }
             #patientForm { min-height: 0; scroll-padding-block: 1rem; }
@@ -2268,6 +2299,7 @@
                                 <div>
                                     <label class="block text-slate-500 font-semibold mb-1">Mã BN:</label>
                                     <input type="text" id="npId" maxlength="8" inputmode="numeric" pattern="[0-9]{8}" title="Mã bệnh nhân phải gồm đúng 8 chữ số" class="w-full max-w-36 p-2 bg-white border border-slate-200 rounded-lg font-bold text-blue-800 focus:outline-none focus:ring-1 focus:ring-blue-500" required>
+                                    <div id="npPreviousIds" class="hidden mt-1 text-[11px] font-medium text-slate-500 break-words"></div>
                                 </div>
                                 <div>
                                     <label class="block text-slate-500 font-semibold mb-1">Họ và tên BN:</label>
@@ -2293,7 +2325,7 @@
 
                         <div id="nonAdminTextDisplay" class="hidden p-3 bg-white rounded-lg border border-slate-200/60 space-y-2 text-xs">
                             <div class="grid grid-cols-2 gap-2">
-                                <div><span class="text-slate-400 font-semibold">Mã BN:</span> <strong id="txtPatientId" class="text-teal-800 font-bold">-</strong></div>
+                                <div><span class="text-slate-400 font-semibold">Mã BN:</span> <strong id="txtPatientId" class="text-teal-800 font-bold">-</strong><div id="txtPreviousIds" class="hidden text-[11px] text-slate-500"></div></div>
                                 <div><span class="text-slate-400 font-semibold">Họ tên:</span> <strong id="txtName" class="text-slate-900 font-bold">-</strong></div>
                             </div>
                             <div class="grid grid-cols-2 gap-2">
@@ -4398,6 +4430,7 @@
             document.getElementById('nonAdminTextDisplay').classList.add('hidden');
 
             document.getElementById('npId').value = "";
+            window.renderPreviousPatientIds?.(null);
             document.getElementById('npName').value = "";
             document.getElementById('npGender').value = "";
             document.getElementById('npBirthYear').value = "";
@@ -5347,7 +5380,7 @@
                 const snapshot = await transaction.get(patientRef);
                 if (!snapshot.exists()) throw new Error('PATIENT_NOT_FOUND');
                 const remotePatient = snapshot.data();
-                const update = { ...payload };
+                const update = { ...payload, ...(window.buildPatientIdChangeFields?.(remotePatient, payload.patientId) || {}) };
                 const conflicts = [];
                 PATIENT_ARRAY_FIELDS.forEach(field => {
                     if (!Array.isArray(payload[field])) return;
@@ -6342,7 +6375,7 @@
 
             window.setPanelVisibility(document.getElementById('patientListSection'), true);
             const normalizedCode = code.toLocaleLowerCase('vi');
-            const patientsById = cachedPatientsList.filter(p => String(p.patientId || '').toLocaleLowerCase('vi') === normalizedCode);
+            const patientsById = cachedPatientsList.filter(p => window.patientMatchesId(p, normalizedCode));
             const matched = patientsById.length
                 ? patientsById
                 : cachedPatientsList.filter(p => { const name = String(p.name || '').trim().toLocaleLowerCase('vi'); const query = normalizedCode.replace(/\s+/g, ' '); const givenName = name.split(/\s+/).at(-1); return name === query || givenName === query; });
@@ -6363,7 +6396,7 @@
                 const treatmentSummary = window.getLatestTreatmentSummary ? window.getLatestTreatmentSummary(p) : { protocol: p.protocol || 'Chưa cập nhật', cycle: 'Chưa cập nhật' };
                 const ihcSubtype = p.ihc?.subtype || '';
                 tr.innerHTML = `
-                    <td class="px-3 py-2.5 font-bold text-blue-700 truncate" title="${escapeHtml(p.patientId || '')}">${escapeHtml(p.patientId || '-')}</td>
+                    <td class="px-3 py-2.5 font-bold text-blue-700 truncate" title="${escapeHtml(p.patientId || '')}">${escapeHtml(p.patientId || '-')}${window.getPatientPreviousIds(p).length ? `<div class="text-[11px] font-medium text-slate-500 truncate" title="Mã cũ: ${escapeHtml(window.getPatientPreviousIds(p).join(', '))}">Mã cũ: ${escapeHtml(window.getPatientPreviousIds(p).join(', '))}</div>` : ''}</td>
                     <td class="px-3 py-2.5 font-semibold text-slate-900 whitespace-normal break-words leading-snug" title="${escapeHtml(p.name || '')}">${escapeHtml(p.name || '-')}</td>
                     <td class="px-3 py-2.5 text-center whitespace-nowrap">${escapeHtml(p.gender || '-')}</td>
                     <td class="px-3 py-2.5 text-center font-bold text-slate-700 whitespace-nowrap">${escapeHtml(p.birthYear || '-')}</td>
@@ -6446,7 +6479,7 @@
             const subDiagnoses = Array.isArray(p.subDiagnosesList) ? p.subDiagnosesList : [];
 
             document.getElementById('detName').innerText = `${p.name} (Năm sinh: ${p.birthYear || '-'})`;
-            document.getElementById('detPatientId').innerText = `Mã BN: ${p.patientId} | Giới tính: ${p.gender || '-'}`;
+            document.getElementById('detPatientId').innerText = `Mã BN: ${p.patientId}${window.getPatientPreviousIds(p).length ? ` (mã cũ: ${window.getPatientPreviousIds(p).join(', ')})` : ''} | Giới tính: ${p.gender || '-'}`;
             document.getElementById('detDiagMain').innerText = p.diagnosis || '-';
             const tnm = p.tnm || {};
             document.getElementById('detTNM').innerText = tnm.T && tnm.N && tnm.M
@@ -6667,6 +6700,7 @@
                 document.getElementById('txtGender').innerText = p.gender || '-';
                 document.getElementById('txtBirthYear').innerText = p.birthYear || '-';
             }
+            window.renderPreviousPatientIds(p);
 
             document.getElementById('npHeight').value = p.height || '';
             document.getElementById('npWeight').value = p.weight || '';
@@ -8041,14 +8075,17 @@
 
             let newlyCreatedPatientId = null;
             try {
-                const duplicateSnapshot = await getDocs(query(
-                    collection(db, "patients"),
-                    where("patientId", "==", patientIdVal)
-                ));
-                const duplicate = duplicateSnapshot.docs.find((patientDoc) => patientDoc.id !== docId);
+                const duplicate = await window.findPatientIdConflict(patientIdVal, docId || null);
                 if (duplicate) {
-                    alert(`Mã BN ${patientIdVal} đã có hồ sơ. Vui lòng kiểm tra lại mã bệnh nhân.`);
+                    alert(window.describePatientIdConflict(duplicate, patientIdVal));
                     return;
+                }
+                if (docId && existingPData.patientId && String(existingPData.patientId) !== patientIdVal) {
+                    const ok = await window.showCustomConfirm(
+                        `Đổi mã BN từ ${existingPData.patientId} sang ${patientIdVal}?\nMã cũ vẫn được lưu lại và vẫn tra cứu được.`,
+                        'Xác nhận đổi mã số y tế'
+                    );
+                    if (!ok) return;
                 }
 
                 if (docId) {
@@ -8249,6 +8286,75 @@
         };
 
         /**
+         * Mã BN (số y tế): mỗi hồ sơ chỉ có 1 mã hiện hành; khi đổi mã, mã cũ được lưu lại
+         * trong previousPatientIds (để tra cứu) và patientIdChangeLog (ai đổi, khi nào).
+         */
+        window.getPatientPreviousIds = function(p) {
+            return Array.isArray(p?.previousPatientIds)
+                ? p.previousPatientIds.map(id => String(id || '').trim()).filter(Boolean)
+                : [];
+        };
+
+        window.patientMatchesId = function(p, code) {
+            const target = String(code || '').trim().toLocaleLowerCase('vi');
+            if (!target) return false;
+            if (String(p?.patientId || '').toLocaleLowerCase('vi') === target) return true;
+            return window.getPatientPreviousIds(p).some(id => id.toLocaleLowerCase('vi') === target);
+        };
+
+        window.buildPatientIdChangeFields = function(existingPatient, newId) {
+            const oldId = String(existingPatient?.patientId || '').trim();
+            const nextId = String(newId || '').trim();
+            if (!oldId || !nextId || oldId === nextId) return {};
+            const previous = window.getPatientPreviousIds(existingPatient).filter(id => id !== nextId);
+            if (!previous.includes(oldId)) previous.push(oldId);
+            const log = Array.isArray(existingPatient?.patientIdChangeLog) ? [...existingPatient.patientIdChangeLog] : [];
+            log.push({
+                from: oldId,
+                to: nextId,
+                changedAt: new Date().toISOString(),
+                changedBy: currentUser ? currentUser.email : ''
+            });
+            return { previousPatientIds: previous, patientIdChangeLog: log };
+        };
+
+        /** Trả về hồ sơ khác đang dùng (hoặc từng dùng) mã này, hoặc null. */
+        window.findPatientIdConflict = async function(newId, docId) {
+            const code = String(newId || '').trim();
+            if (!code) return null;
+            const isOther = (p) => p && p.id !== docId;
+            const local = cachedPatientsList.find(p => isOther(p) && (p.id === code || window.patientMatchesId(p, code)));
+            if (local) return local;
+            const [byCurrent, byPrevious, byDocId] = await Promise.all([
+                getDocs(query(collection(db, 'patients'), where('patientId', '==', code))),
+                getDocs(query(collection(db, 'patients'), where('previousPatientIds', 'array-contains', code))),
+                getDoc(doc(db, 'patients', code))
+            ]);
+            const remote = [...byCurrent.docs, ...byPrevious.docs].find(d => d.id !== docId);
+            if (remote) return { id: remote.id, ...remote.data() };
+            if (byDocId.exists() && byDocId.id !== docId) return { id: byDocId.id, ...byDocId.data() };
+            return null;
+        };
+
+        window.describePatientIdConflict = function(conflict, code) {
+            const isOld = conflict && String(conflict.patientId || '') !== String(code);
+            return isOld
+                ? `Mã BN ${code} là mã cũ của hồ sơ "${conflict.name || conflict.id}" (mã hiện tại: ${conflict.patientId || conflict.id}). Không thể dùng lại.`
+                : `Mã BN ${code} đã có hồ sơ "${conflict?.name || ''}". Vui lòng kiểm tra lại mã bệnh nhân.`;
+        };
+
+        window.renderPreviousPatientIds = function(p) {
+            const previous = window.getPatientPreviousIds(p);
+            const text = previous.length ? `Mã cũ: ${previous.join(', ')}` : '';
+            ['npPreviousIds', 'txtPreviousIds'].forEach(id => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.textContent = text;
+                el.classList.toggle('hidden', !text);
+            });
+        };
+
+        /**
          * Lưu riêng thông tin hành chính lên Firestore ngay lập tức
          */
         window.saveAdminInfoOnly = async function() {
@@ -8291,6 +8397,21 @@
 
             try {
                 if (window._patientWriteContextBlocked?.(writeContext, 'lưu thông tin hành chính')) return;
+                const cachedPatient = cachedPatientsList.find(p => p.id === docId) || {};
+                const idChanged = !!patientId && String(cachedPatient.patientId || '') !== patientId;
+                if (idChanged) {
+                    const conflict = await window.findPatientIdConflict(patientId, docId);
+                    if (conflict) {
+                        alert(window.describePatientIdConflict(conflict, patientId));
+                        document.getElementById('npId')?.focus();
+                        return;
+                    }
+                    const ok = await window.showCustomConfirm(
+                        `Đổi mã BN từ ${cachedPatient.patientId || '(trống)'} sang ${patientId}?\nMã cũ vẫn được lưu lại và vẫn tra cứu được.`,
+                        'Xác nhận đổi mã số y tế'
+                    );
+                    if (!ok) return;
+                }
                 const update = {
                     patientId: patientId,
                     name: name,
@@ -8303,12 +8424,19 @@
                     updatedByEmail: currentUser ? currentUser.email : ''
                 };
 
-                await updateDoc(doc(db, 'patients', docId), update);
+                const patientRef = doc(db, 'patients', docId);
+                await runTransaction(db, async (transaction) => {
+                    const snapshot = await transaction.get(patientRef);
+                    if (!snapshot.exists()) throw new Error('PATIENT_NOT_FOUND');
+                    Object.assign(update, window.buildPatientIdChangeFields(snapshot.data(), patientId));
+                    transaction.update(patientRef, update);
+                });
 
                 // Cập nhật cache
                 const cacheIndex = cachedPatientsList.findIndex(p => p.id === docId);
                 if (cacheIndex >= 0) {
                     cachedPatientsList[cacheIndex] = { ...cachedPatientsList[cacheIndex], ...update };
+                    window.renderPreviousPatientIds(cachedPatientsList[cacheIndex]);
                 }
 
                 // Cập nhật hiển thị text tóm tắt nếu có
