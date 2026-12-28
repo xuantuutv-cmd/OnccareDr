@@ -2566,6 +2566,7 @@
                                     <option value="CA 15-3">CA 15-3</option>
                                     <option value="AFP">AFP</option>
                                     <option value="CA 125">CA 125</option>
+                                    <option value="PSA">PSA</option>
                                 </select>
                             </div>
                             <div>
@@ -2915,6 +2916,7 @@
                             <option value="CA 15-3">CA 15-3</option>
                             <option value="AFP">AFP</option>
                             <option value="CA 125">CA 125</option>
+                            <option value="PSA">PSA</option>
                         </select>
                     </div>
 
@@ -8586,16 +8588,60 @@
         // Ngưỡng tham khảo liều tích lũy theo diện tích da (mg/m²) cho thuốc có độc tính tích lũy.
         // Chỉ để cảnh báo; quyết định lâm sàng thuộc bác sĩ điều trị.
         window.CUMULATIVE_DOSE_LIMITS = [
-            { match: /doxorubicin|adriamycin/i, limit: 450, note: 'độc tính tim' },
+            // Cùng ngưỡng với OncoHub; khi OncoHub gửi limitPerM2 thì dùng số của OncoHub.
+            { match: /doxorubicin|adriamycin/i, limit: 550, note: 'độc tính tim' },
             { match: /epirubicin/i, limit: 900, note: 'độc tính tim' },
-            { match: /oxaliplatin/i, limit: 850, note: 'độc tính thần kinh ngoại biên' }
+            { match: /oxaliplatin/i, limit: 780, note: 'độc tính thần kinh ngoại biên' }
         ];
 
         window.normalizeOncoHubCumulative = function(list) {
             return (Array.isArray(list) ? list : [])
                 .filter(d => d && d.drug && Number(d.total) > 0)
-                .map(d => ({ drug: String(d.drug).trim(), total: Number(d.total), unit: String(d.unit || 'mg') }))
+                .map(d => {
+                    const out = { drug: String(d.drug).trim(), total: Number(d.total), unit: String(d.unit || 'mg') };
+                    ['perM2', 'priorPerM2', 'limitPerM2', 'percent'].forEach(k => {
+                        if (d[k] !== undefined && d[k] !== null && d[k] !== '' && Number.isFinite(Number(d[k]))) out[k] = Number(d[k]);
+                    });
+                    return out;
+                })
                 .sort((a, b) => a.drug.localeCompare(b.drug, 'vi'));
+        };
+
+        window.normalizeOncoHubAlerts = function(list) {
+            return (Array.isArray(list) ? list : [])
+                .filter(a => a && String(a.text || '').trim())
+                .map(a => ({ level: a.level === 'stop' ? 'stop' : 'warn', text: String(a.text).trim() }));
+        };
+
+        const ONCOHUB_MARKER_NAMES = ['CEA', 'CA 19-9', 'CA 72-4', 'CA 15-3', 'CA 125', 'AFP', 'PSA'];
+        const normMarkerName = (n) => {
+            const k = String(n || '').trim().toUpperCase().replace(/[\s-]+/g, '');
+            return ONCOHUB_MARKER_NAMES.find(x => x.toUpperCase().replace(/[\s-]+/g, '') === k) || String(n || '').trim();
+        };
+
+        /** Marker OncoHub chưa có trong OncoCare (theo loại + ngày). Không ghi đè giá trị đã có. */
+        window.newOncoHubMarkers = function(rec, patient) {
+            const existing = new Set((Array.isArray(patient?.markers) ? patient.markers : []).map(m => `${normMarkerName(m.type)}|${m.date || ''}`));
+            const added = [];
+            (Array.isArray(rec?.markers) ? rec.markers : []).forEach(m => {
+                const date = String(m?.date || '');
+                const value = Number(m?.value);
+                if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !m?.name || !Number.isFinite(value) || value < 0) return;
+                const type = normMarkerName(m.name);
+                const key = `${type}|${date}`;
+                if (existing.has(key)) return;
+                existing.add(key);
+                const item = { type, value: value.toFixed(2), date, source: 'oncohub' };
+                if (m.unit) item.unit = String(m.unit);
+                if (m.sign === '<' || m.sign === '>') item.sign = m.sign;
+                if (Number.isFinite(Number(m.upperLimit))) item.upperLimit = Number(m.upperLimit);
+                added.push(item);
+            });
+            return added;
+        };
+        window.mergeOncoHubMarkers = function(markers, added) {
+            return [...(Array.isArray(markers) ? markers : []), ...added]
+                .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
         };
 
         /** Độc tính OncoHub chưa có trong OncoCare (theo ngày + tên độc tính). */
@@ -8639,20 +8685,25 @@
             const el = document.getElementById('detCumulative');
             if (!box || !el) return;
             const list = window.normalizeOncoHubCumulative(p?.oncohubCumulativeDoses);
-            if (!list.length) { box.classList.add('hidden'); el.innerHTML = ''; return; }
-            const bsa = Number(p?.bsa) > 0 ? Number(p.bsa) : 0;
+            const alerts = window.normalizeOncoHubAlerts(p?.oncohubCumulativeAlerts);
+            if (!list.length && !alerts.length) { box.classList.add('hidden'); el.innerHTML = ''; return; }
             el.innerHTML = list.map(d => {
-                const ref = window.CUMULATIVE_DOSE_LIMITS.find(l => l.match.test(d.drug));
-                const perM2 = bsa && d.unit.toLowerCase() === 'mg' ? d.total / bsa : 0;
-                const pct = ref && perM2 ? perM2 / ref.limit : 0;
+                const known = window.CUMULATIVE_DOSE_LIMITS.find(l => l.match.test(d.drug));
+                const fromHub = Number.isFinite(d.perM2);
+                const ref = d.limitPerM2 > 0 ? { limit: d.limitPerM2, note: known?.note || 'ngưỡng OncoHub' } : known;
+                // Chỉ so ngưỡng khi OncoHub gửi perM2 (đã tính theo BSA từng chu kỳ + liều nơi khác).
+                const perM2 = fromHub ? d.perM2 : 0;
+                const pct = Number.isFinite(d.percent) ? d.percent / 100 : (ref && perM2 ? perM2 / ref.limit : 0);
                 const tone = pct >= 1 ? 'text-rose-700 bg-rose-50 border-rose-200' : pct >= 0.8 ? 'text-amber-800 bg-amber-50 border-amber-200' : 'text-slate-700 bg-slate-50 border-slate-200';
                 const bar = ref && perM2 ? `<div class="h-1.5 rounded-full bg-slate-200 overflow-hidden mt-1"><div class="h-full" style="background:${pct >= 1 ? '#e11d48' : pct >= 0.8 ? '#f59e0b' : '#14b8a6'};width:${Math.min(100, Math.round(pct * 100))}%"></div></div>` : '';
                 return `<div class="rounded-lg border px-2 py-1.5 ${tone}">
                     <div class="flex items-center justify-between gap-2 flex-wrap"><strong>${escapeHtml(d.drug)}</strong>
-                    <span><strong>${escapeHtml(d.total.toLocaleString('vi-VN'))} ${escapeHtml(d.unit)}</strong>${perM2 ? ` · ≈ ${Math.round(perM2).toLocaleString('vi-VN')} mg/m²` : ''}</span></div>
+                    <span><strong>${escapeHtml(d.total.toLocaleString('vi-VN'))} ${escapeHtml(d.unit)}</strong>${perM2 ? ` · ${Math.round(perM2).toLocaleString('vi-VN')} mg/m²` : ''}</span></div>
+                    ${d.priorPerM2 > 0 ? `<div class="text-[11px] mt-0.5">Gồm ${Math.round(d.priorPerM2).toLocaleString('vi-VN')} mg/m² dùng nơi khác trước đó</div>` : ''}
                     ${ref && perM2 ? `<div class="text-[11px] mt-0.5">${Math.round(pct * 100)}% ngưỡng tham khảo ${ref.limit} mg/m² (${escapeHtml(ref.note)})${pct >= 1 ? ' – đã vượt ngưỡng' : pct >= 0.8 ? ' – gần ngưỡng' : ''}</div>${bar}` : ''}
                 </div>`;
-            }).join('') + `<div class="text-[11px] text-slate-500">${bsa ? `mg/m² ước tính theo BSA hiện tại ${bsa.toFixed(2)} m². ` : ''}Ngưỡng chỉ để tham khảo. Cập nhật từ OncoHub: ${escapeHtml(p.oncohubCumulativeUpdatedAt ? new Date(p.oncohubCumulativeUpdatedAt).toLocaleString('vi-VN') : '-')}</div>`;
+            }).join('') + alerts.map(a => `<div class="rounded-lg border px-2 py-1.5 font-semibold ${a.level === 'stop' ? 'text-rose-700 bg-rose-50 border-rose-200' : 'text-amber-800 bg-amber-50 border-amber-200'}">${a.level === 'stop' ? '⛔' : '⚠️'} ${escapeHtml(a.text)}</div>`).join('')
+              + `<div class="text-[11px] text-slate-500">${list.some(d => !Number.isFinite(d.perM2)) ? 'Thuốc chưa có mg/m² từ OncoHub thì chỉ hiện tổng mg, chưa so ngưỡng. ' : ''}Ngưỡng chỉ để tham khảo. Cập nhật từ OncoHub: ${escapeHtml(p.oncohubCumulativeUpdatedAt ? new Date(p.oncohubCumulativeUpdatedAt).toLocaleString('vi-VN') : '-')}</div>`;
             box.classList.remove('hidden');
         };
 
@@ -8677,6 +8728,15 @@
                 const fmt = (l) => l.map(d => `${d.drug} ${d.total.toLocaleString('vi-VN')} ${d.unit}`).join(', ');
                 add('oncohubCumulativeDoses', 'Liều tích lũy', fmt(cumOld), fmt(cum));
                 changes[changes.length - 1].value = cum;
+            }
+            const alerts = window.normalizeOncoHubAlerts(rec.cumulativeAlerts);
+            if (Array.isArray(rec.cumulativeAlerts) && JSON.stringify(alerts) !== JSON.stringify(window.normalizeOncoHubAlerts(p.oncohubCumulativeAlerts))) {
+                add('oncohubCumulativeAlerts', 'Nhắc liều tích lũy', '', alerts.length ? alerts.map(a => a.text).join(' | ') : '(không còn nhắc)');
+            }
+            const mk = window.newOncoHubMarkers(rec, p);
+            if (mk.length) {
+                add('markers', 'Marker (thêm)', '', mk.map(m => `${window.formatOncoHubDate(m.date)} ${m.type} ${m.sign || ''}${Number(m.value)}${m.unit ? ' ' + m.unit : ''}`).join('; '));
+                changes[changes.length - 1].count = mk.length;
             }
             const tox = window.newOncoHubToxicityItems(rec, p);
             if (tox.length) {
@@ -8726,6 +8786,15 @@
                     if (c.field === 'oncohubCumulativeDoses') {
                         update.oncohubCumulativeDoses = window.normalizeOncoHubCumulative(rec.cumulativeDoses);
                         update.oncohubCumulativeUpdatedAt = rec.updatedAt || '';
+                        return;
+                    }
+                    if (c.field === 'oncohubCumulativeAlerts') {
+                        update.oncohubCumulativeAlerts = window.normalizeOncoHubAlerts(rec.cumulativeAlerts);
+                        return;
+                    }
+                    if (c.field === 'markers') {
+                        const addedMk = window.newOncoHubMarkers(rec, remote);
+                        if (addedMk.length) update.markers = window.mergeOncoHubMarkers(remote.markers, addedMk);
                         return;
                     }
                     if (c.field === 'toxicityAssessments') {
@@ -8782,7 +8851,7 @@
                 protocol: String(rec.protocol || ''),
                 protocolKey: '',
                 cycles: [],
-                markers: [],
+                markers: window.mergeOncoHubMarkers([], window.newOncoHubMarkers(rec, null)),
                 ihc: null,
                 historyLogs: [],
                 latestFollowUp: null,
@@ -8790,6 +8859,7 @@
                 toxicityAssessments: window.mergeOncoHubToxicity([], window.newOncoHubToxicityItems(rec, null)),
                 oncohubCumulativeDoses: window.normalizeOncoHubCumulative(rec.cumulativeDoses),
                 oncohubCumulativeUpdatedAt: rec.updatedAt || '',
+                oncohubCumulativeAlerts: window.normalizeOncoHubAlerts(rec.cumulativeAlerts),
                 oncohubRecordId: rec.id,
                 oncohubSyncedUpdatedAt: rec.updatedAt || '',
                 createdAt: serverTimestamp(),

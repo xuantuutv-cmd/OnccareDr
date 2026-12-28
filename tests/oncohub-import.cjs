@@ -149,7 +149,27 @@ function makeContext(remoteDocs, elements) {
     assert.strictEqual(cp.toxicityAssessments[0].items.length, 1); // không sửa mảng gốc
     const applied = { ...cp, toxicityAssessments: merged, oncohubCumulativeDoses: sync.normalizeOncoHubCumulative(crec.cumulativeDoses) };
     assert.strictEqual(sync.diffOncoHubWithPatient(crec, applied).length, 0);
-    assert.strictEqual(sync.CUMULATIVE_DOSE_LIMITS.find(l => l.match.test('Oxaliplatin')).limit, 850);
+    assert.strictEqual(sync.CUMULATIVE_DOSE_LIMITS.find(l => l.match.test('Oxaliplatin')).limit, 780);
+    assert.strictEqual(sync.CUMULATIVE_DOSE_LIMITS.find(l => l.match.test('Doxorubicin')).limit, 550);
 
-    console.log('PASS: cumulative doses + toxicity merge (no overwrite, dedupe per day, invalid grade skipped, idempotent); sync classify (update via old ID, no revert to old ID, suspect same person, new, unchanged hidden, ignore until newer); OncoHub lookup by current/old ID; dedupe and newest first; fill empty fields only; existing admin info untouched.');
+    // 0.5.36: perM2/percent giữ nguyên, nhắc nhở, marker thêm không ghi đè, tên chuẩn hóa.
+    const n36 = sync.normalizeOncoHubCumulative([{ drug: 'Oxaliplatin', total: 1300, unit: 'mg', perM2: 702, priorPerM2: 85, limitPerM2: 780, percent: 90 }]);
+    assert.strictEqual(n36[0].perM2, 702); assert.strictEqual(n36[0].percent, 90); assert.strictEqual(n36[0].priorPerM2, 85);
+    assert.strictEqual(sync.normalizeOncoHubAlerts([{ level: 'stop', text: ' Ngừng ' }, { level: 'x', text: 'Hỏi tê bì' }, { text: '' }]).map(a => a.level + ':' + a.text).join(','), 'stop:Ngừng,warn:Hỏi tê bì');
+    const mp = { ...applied, markers: [{ type: 'CEA', value: '4.00', date: '2026-11-01' }] };
+    const mrec = { ...crec, cumulativeAlerts: [{ level: 'warn', text: 'Hỏi tê bì' }], markers: [
+        { date: '2026-11-01', name: 'CEA', value: 9, unit: 'ng/mL', upperLimit: 5, high: true },
+        { date: '2026-12-01', name: 'CEA', value: 6.5, unit: 'ng/mL', upperLimit: 5, high: true },
+        { date: '2026-12-01', name: 'CA-125', value: 0.5, unit: 'U/mL', upperLimit: 35, sign: '<' },
+        { date: 'sai', name: 'PSA', value: 1 } ] };
+    const mch = sync.diffOncoHubWithPatient(mrec, mp);
+    assert.strictEqual(mch.map(c => c.field).join(','), 'oncohubCumulativeAlerts,markers');
+    const mk = sync.newOncoHubMarkers(mrec, mp);
+    assert.strictEqual(mk.length, 2);
+    assert.strictEqual(mk[1].type, 'CA 125'); assert.strictEqual(mk[1].sign, '<'); assert.strictEqual(mk[1].value, '0.50');
+    const mergedMk = sync.mergeOncoHubMarkers(mp.markers, mk);
+    assert.strictEqual(mergedMk[0].value, '4.00'); // giá trị OncoCare cùng ngày giữ nguyên
+    assert.strictEqual(sync.diffOncoHubWithPatient(mrec, { ...mp, markers: mergedMk, oncohubCumulativeAlerts: sync.normalizeOncoHubAlerts(mrec.cumulativeAlerts) }).length, 0);
+
+    console.log('PASS: OncoHub 0.5.36 perM2/alerts/markers merge; cumulative doses + toxicity merge (no overwrite, dedupe per day, invalid grade skipped, idempotent); sync classify (update via old ID, no revert to old ID, suspect same person, new, unchanged hidden, ignore until newer); OncoHub lookup by current/old ID; dedupe and newest first; fill empty fields only; existing admin info untouched.');
 })().catch((err) => { console.error(err); process.exit(1); });

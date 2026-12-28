@@ -36,7 +36,9 @@ Mỗi hồ sơ hóa trị của OncoHub là 1 document. **Document ID = `rec_<re
 | `protocol` | string | không | Tên phác đồ hiện tại |
 | `cycles` | array<map> | không | Xem dưới |
 | `nextAppointment` | string | không | `"YYYY-MM-DD"` |
-| `cumulativeDoses` | array<map> | không | `{ drug, total, unit }` |
+| `cumulativeDoses` | array<map> | không | `{ drug, total, unit, perM2?, priorPerM2?, limitPerM2?, percent? }`. Chỉ Doxorubicin, Epirubicin, Oxaliplatin. `perM2` đã tính theo BSA từng chu kỳ + liều nơi khác (từ 0.5.36) |
+| `cumulativeAlerts` | array<map> | không | `{ level: "warn"\|"stop", text }`, mảng rỗng khi không có nhắc (từ 0.5.36) |
+| `markers` | array<map> | không | `{ date, name, value, unit, upperLimit, high, sign? }`, cũ nhất trước. `name` ∈ CEA, CA 19-9, CA 72-4, CA 15-3, CA 125, AFP, PSA (từ 0.5.36) |
 | `toxicity` | array<map> | không | `{ date: "YYYY-MM-DD", cycleNumber, items: [{ term, grade }] }` |
 | `updatedAt` | string | có | ISO 8601 UTC, ví dụ `"2026-12-28T03:00:00Z"` |
 
@@ -68,9 +70,13 @@ Admin OncoCare mở **Cài đặt → Đồng bộ từ OncoHub**:
   - Họ tên, giới, năm sinh, chiều cao, cân nặng: lấy theo OncoHub. Chẩn đoán chỉ điền nếu OncoCare còn trống.
   - Nếu OncoHub còn gửi một mã mà OncoCare đã đổi đi thì không quay về mã cũ.
   - **Liều tích lũy** (`cumulativeDoses`): lưu nguyên danh sách vào `oncohubCumulativeDoses`
-    (bỏ thuốc có tổng ≤ 0), kèm `oncohubCumulativeUpdatedAt`. Chi tiết bệnh nhân hiện tổng mg,
-    ước tính mg/m² theo BSA hiện tại, và cảnh báo so với ngưỡng tham khảo:
-    Doxorubicin 450, Epirubicin 900, Oxaliplatin 850 mg/m² (vàng từ 80%, đỏ từ 100%).
+    (bỏ thuốc có tổng ≤ 0), kèm `oncohubCumulativeUpdatedAt`; nhắc nhở vào `oncohubCumulativeAlerts`.
+    Chi tiết bệnh nhân hiện tổng mg; chỉ khi có `perM2` mới hiện mg/m² và so ngưỡng
+    (`limitPerM2`/`percent` của OncoHub; mặc định Doxorubicin 550, Epirubicin 900, Oxaliplatin 780 mg/m²;
+    vàng từ 80%, đỏ từ 100%). Không tự quy đổi `total` ra mg/m².
+  - **Marker** (`markers`): chỉ thêm marker chưa có (theo loại + ngày) vào `markers` của OncoCare
+    dạng `{ type, value (chuỗi 2 số lẻ), date, unit, upperLimit, sign?, source: 'oncohub' }`;
+    không sửa giá trị đã có.
   - **Độc tính** (`toxicity`): chỉ **thêm** mục chưa có (so theo ngày + tên độc tính, không phân biệt hoa thường)
     vào `toxicityAssessments`; gộp vào ngày đã có; không bao giờ sửa hay xóa độc tính đã ghi trong OncoCare.
     Bỏ mục có grade ngoài 1–5 hoặc ngày sai dạng. Mục thêm từ OncoHub có `source: 'oncohub'`.
