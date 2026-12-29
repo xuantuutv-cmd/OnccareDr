@@ -4268,14 +4268,29 @@
         };
 
         /* ===== Làm tròn liều hóa trị =====
-         * Theo thực hành phổ biến của phần mềm kê đơn hóa trị / khoa dược (HOPA, eviQ):
-         * - Thuốc truyền: làm tròn theo bậc liều, sai lệch tối đa ~5%.
-         * - Kháng thể đơn dòng: tròn theo lọ nhỏ nhất nếu lệch ≤ 10%, nếu không theo bậc liều.
-         * - Vinorelbine uống: bội số 10 mg (viên 20/30 mg).
-         * - Capecitabine: tính TỔNG LIỀU CẢ NGÀY, làm tròn theo viên 500/150 mg rồi chia sáng/tối.
+         * Theo thực hành của phần mềm kê đơn hóa trị / khoa dược (HOPA, eviQ), áp dụng theo
+         * danh mục lọ/viên có sẵn ở bệnh viện (HOSPITAL_FORMULARY):
+         * - Thuốc truyền: nếu tổ hợp lọ có sẵn lệch ≤ 5% (kháng thể ≤ 10%) thì dùng tròn số lọ;
+         *   nếu không, làm tròn theo bậc liều (0.1/1/5/10 mg) và gợi ý số lọ cần pha.
+         * - Capecitabine: tính TỔNG LIỀU CẢ NGÀY, làm tròn theo viên có sẵn rồi chia sáng/tối.
+         * - Vinorelbine uống: làm tròn theo viên có sẵn.
          * Liều cố định (mg, mg/day, mg x n lần/ngày) giữ nguyên.
          */
-        window.DOSE_ROUNDING_VIALS = { trastuzumab: 150, bevacizumab: 100, rituximab: 100, cetuximab: 100 };
+        // Danh mục lọ/viên của bệnh viện (mg). Sửa ở đây khi danh mục thầu thay đổi.
+        window.HOSPITAL_FORMULARY = {
+            capecitabine: { tablets: [500] },
+            vinorelbine: { tablets: [20, 80] },            // dạng uống
+            oxaliplatin: { vials: [50, 100] },
+            doxorubicin: { vials: [20, 50] },              // 2 mg/ml: lọ 10 ml và 25 ml
+            epirubicin: { vials: [10, 50] },               // 2 mg/ml: lọ 5 ml và 25 ml
+            paclitaxel: { vials: [300] },
+            irinotecan: { vials: [40, 100] },
+            docetaxel: { vials: [20, 80] },
+            cisplatin: { vials: [50] },
+            cyclophosphamide: { vials: [500] },
+            trastuzumab: { vials: [150], antibody: true },
+            bevacizumab: { vials: [100], antibody: true }
+        };
         window.isDoseRoundingOn = function() {
             try { return localStorage.getItem('oncocare.doseRounding') !== 'off'; } catch (e) { return true; }
         };
@@ -4290,24 +4305,45 @@
             if (dose < 250) return 5;
             return 10;
         };
-        /** Chia tổng liều Capecitabine/ngày thành sáng + tối bằng viên 500 mg và 150 mg. */
-        window.splitCapecitabineDaily = function(rawDaily) {
-            const doses = [];
-            for (let a = 0; a <= 12; a++) for (let b = 0; b <= 6; b++) if (a + b > 0) doses.push({ mg: 500 * a + 150 * b, t500: a, t150: b });
+        /** Mọi tổ hợp lọ/viên (tổng mg) đến maxMg; mỗi tổng giữ tổ hợp ít đơn vị nhất. */
+        const unitCombos = (sizes, maxMg) => {
+            const best = new Map();
+            const sorted = [...sizes].sort((x, y) => y - x);
+            const walk = (i, total, counts) => {
+                if (total > maxMg) return;
+                if (i === sorted.length) {
+                    const n = counts.reduce((s, c) => s + c, 0);
+                    if (n > 0 && (!best.has(total) || n < best.get(total).n)) best.set(total, { total, n, counts: sorted.map((size, k) => ({ size, count: counts[k] })).filter(c => c.count) });
+                    return;
+                }
+                for (let c = 0; total + c * sorted[i] <= maxMg; c++) walk(i + 1, total + c * sorted[i], [...counts, c]);
+            };
+            walk(0, 0, []);
+            return [...best.values()];
+        };
+        const comboText = (counts, word) => counts.map(c => `${c.count} ${word} ${c.size}`).join(' + ');
+        /** Gợi ý lọ cần pha cho liều (ít hao hụt nhất, rồi ít lọ nhất). */
+        window.planVials = function(dose, sizes) {
+            const combos = unitCombos(sizes, dose + Math.max(...sizes));
+            const enough = combos.filter(c => c.total >= dose - 1e-9).sort((x, y) => (x.total - y.total) || (x.n - y.n));
+            return enough[0] || null;
+        };
+        /** Chia tổng liều Capecitabine/ngày thành sáng + tối theo viên có sẵn (sáng ≥ tối). */
+        window.splitCapecitabineDaily = function(rawDaily, tablets = (window.HOSPITAL_FORMULARY.capecitabine?.tablets || [500])) {
+            const doses = unitCombos(tablets, Math.max(rawDaily, 1) * 0.75 + Math.max(...tablets));
             let best = null;
             for (const m of doses) for (const e of doses) {
-                if (e.mg > m.mg) continue; // liều sáng ≥ liều tối
-                const total = m.mg + e.mg;
-                const score = [Math.abs(total - rawDaily), m.mg - e.mg, m.t500 + m.t150 + e.t500 + e.t150];
+                if (e.total > m.total) continue;
+                const total = m.total + e.total;
+                const score = [Math.abs(total - rawDaily), m.total - e.total, m.n + e.n];
                 if (!best || score[0] < best.score[0] || (score[0] === best.score[0] && (score[1] < best.score[1] || (score[1] === best.score[1] && score[2] < best.score[2])))) {
-                    best = { total, morning: m, evening: e, score };
+                    best = { total, morning: { mg: m.total, counts: m.counts }, evening: { mg: e.total, counts: e.counts }, score };
                 }
             }
             return best;
         };
-        const tabletText = (d) => [d.t500 ? `${d.t500} viên 500` : '', d.t150 ? `${d.t150} viên 150` : ''].filter(Boolean).join(' + ');
         /**
-         * Tính liều một thuốc. Trả về { text, raw, dose, note, rounded }.
+         * Tính liều một thuốc. Trả về { text, raw, dose, note, rounded, deviation }.
          * text giữ dạng "Thuốc: <liều>mg (<liều chuẩn><đơn vị>)" như trước.
          */
         window.computeDrugDose = function(item, std, { bsa = 0, weight = 0, round = true } = {}) {
@@ -4316,6 +4352,7 @@
             const unit = String(item.unit || 'mg/m2');
             const perM2 = /^mg\/m2/.test(unit);
             const label = `(${std}${unit})`;
+            const form = window.HOSPITAL_FORMULARY[key] || {};
             if (key === 'capecitabine' && perM2) {
                 const rawDaily = std * bsa * (/bid/.test(unit) ? 2 : 1);
                 if (!round) {
@@ -4324,10 +4361,12 @@
                 }
                 const sp = window.splitCapecitabineDaily(rawDaily);
                 const dev = rawDaily ? (sp.total - rawDaily) / rawDaily * 100 : 0;
+                const morning = sp.morning.mg ? `sáng ${sp.morning.mg}mg` : '';
+                const evening = sp.evening.mg ? `tối ${sp.evening.mg}mg` : '';
                 return {
-                    text: `${drug}: ${sp.total}mg/ngày = sáng ${sp.morning.mg}mg + tối ${sp.evening.mg}mg ${label}`,
+                    text: `${drug}: ${sp.total}mg/ngày = ${[morning, evening].filter(Boolean).join(' + ')} ${label}`,
                     raw: rawDaily, dose: sp.total, rounded: true, deviation: dev,
-                    note: `Cả ngày ${Math.round(rawDaily)} → ${sp.total} mg. Sáng ${tabletText(sp.morning)}; tối ${tabletText(sp.evening)}.`
+                    note: `Cả ngày ${Math.round(rawDaily)} → ${sp.total} mg. ${[sp.morning.mg ? `Sáng ${comboText(sp.morning.counts, 'viên')}` : '', sp.evening.mg ? `tối ${comboText(sp.evening.counts, 'viên')}` : ''].filter(Boolean).join('; ')}.`
                 };
             }
             let raw;
@@ -4339,17 +4378,25 @@
             }
             if (!round) { const v = Math.round(raw); return { text: `${drug}: ${v}mg ${label}`, raw, dose: v, rounded: false }; }
             let dose, note;
-            const vial = window.DOSE_ROUNDING_VIALS[key];
-            if (vial && raw > 0) {
-                const byVial = Math.max(vial, Math.round(raw / vial) * vial);
-                if (Math.abs(byVial - raw) / raw <= 0.10) { dose = byVial; note = `tròn theo lọ ${vial} mg (lệch ≤ 10%)`; }
-            }
-            if (key === 'vinorelbine' && dose === undefined && std >= 60) {
-                dose = Math.max(20, Math.round(raw / 10) * 10); note = 'dạng uống: bội số 10 mg (viên 20/30 mg)';
+            const oralVinorelbine = key === 'vinorelbine' && std >= 60;
+            if (oralVinorelbine && form.tablets && raw > 0) {
+                const opts = unitCombos(form.tablets, raw * 1.5 + Math.max(...form.tablets));
+                const pick = opts.sort((x, y) => (Math.abs(x.total - raw) - Math.abs(y.total - raw)) || (x.n - y.n))[0];
+                dose = pick.total; note = `dạng uống: ${comboText(pick.counts, 'viên')}`;
+            } else if (form.vials && raw > 0) {
+                const tol = form.antibody ? 0.10 : 0.05;
+                const opts = unitCombos(form.vials, raw * (1 + tol) + 1e-9)
+                    .filter(c => Math.abs(c.total - raw) / raw <= tol + 1e-9)
+                    .sort((x, y) => (Math.abs(x.total - raw) - Math.abs(y.total - raw)) || (x.n - y.n));
+                if (opts.length) { dose = opts[0].total; note = `tròn ${comboText(opts[0].counts, 'lọ')} (lệch ≤ ${Math.round(tol * 100)}%)`; }
             }
             if (dose === undefined) {
                 const step = window.doseRoundingStep(raw);
                 dose = roundToStep(raw, step); note = `bậc ${step} mg`;
+                if (form.vials && !oralVinorelbine) {
+                    const plan = window.planVials(dose, form.vials);
+                    if (plan) note += `; pha ${comboText(plan.counts, 'lọ')}${plan.total > dose ? ` (dư ${Math.round((plan.total - dose) * 10) / 10} mg)` : ''}`;
+                }
             }
             const dev = raw ? (dose - raw) / raw * 100 : 0;
             return { text: `${drug}: ${dose}mg ${label}`, raw, dose, rounded: true, deviation: dev, note: `${Math.round(raw * 10) / 10} → ${dose} mg, ${note}` };

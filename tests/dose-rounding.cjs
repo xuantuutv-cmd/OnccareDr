@@ -12,51 +12,65 @@ vm.runInContext(html.slice(start, end), ctx);
 const w = ctx.window;
 const d = (drug, std, unit = 'mg/m2') => ({ drug, std, unit });
 
-// Capecitabine 1250 mg/m2 bid, BSA 1.7 -> cả ngày 4250 mg, tròn theo viên, sáng >= tối.
-let r = w.computeDrugDose(d('Capecitabine', 1250, 'mg/m2 bid'), 1250, { bsa: 1.7 });
-assert.strictEqual(r.dose, 4250);
-assert.match(r.text, /^Capecitabine: 4250mg\/ngày = sáng (\d+)mg \+ tối (\d+)mg \(1250mg\/m2 bid\)$/);
-const [, m, e] = r.text.match(/sáng (\d+)mg \+ tối (\d+)mg/).map(Number);
-assert.strictEqual(m + e, 4250); assert.ok(m >= e);
-// 1000 mg/m2 bid, BSA 1.63 -> 3260/ngày; kết quả là tổ hợp viên 500/150 gần nhất, lệch < 2%.
-r = w.computeDrugDose(d('Capecitabine', 1000, 'mg/m2 bid'), 1000, { bsa: 1.63 });
-assert.ok(Math.abs(r.dose - 3260) / 3260 < 0.02, String(r.dose));
-const sp = w.splitCapecitabineDaily(3260);
-for (const x of [sp.morning, sp.evening]) assert.strictEqual(x.mg, 500 * x.t500 + 150 * x.t150);
-// Capecitabine 2000 mg/m2 (tổng/ngày, không bid).
-r = w.computeDrugDose(d('Capecitabine', 2000), 2000, { bsa: 1.5 });
-assert.strictEqual(r.dose, 3000);
-// Capecitabine liều cố định giữ nguyên.
-r = w.computeDrugDose(d('Capecitabine', 500, 'mg x 3 lần/ngày'), 500, { bsa: 1.5 });
+const t = (drug, std, opts, unit) => w.computeDrugDose(d(drug, std, unit), std, opts);
+
+// Capecitabine: chỉ có viên 500 mg -> tổng cả ngày là bội số 500, chia sáng >= tối.
+let r = t('Capecitabine', 1000, { bsa: 1.69 }, 'mg/m2 bid');      // 3380/ngày
+assert.strictEqual(r.text, 'Capecitabine: 3500mg/ngày = sáng 2000mg + tối 1500mg (1000mg/m2 bid)');
+assert.match(r.note, /Sáng 4 viên 500; tối 3 viên 500/);
+r = t('Capecitabine', 1250, { bsa: 1.7 }, 'mg/m2 bid');           // 4250: hòa -> chọn liều chia đều
+assert.strictEqual(r.dose, 4000);
+assert.strictEqual(t('Capecitabine', 2000, { bsa: 1.5 }).dose, 3000); // 2000 mg/m2/ngày
+for (let bsa = 1.2; bsa <= 2.3; bsa += 0.01) {
+  const x = t('Capecitabine', 1000, { bsa }, 'mg/m2 bid');
+  assert.strictEqual(x.dose % 500, 0);
+  const [, m, e] = x.text.match(/sáng (\d+)mg \+ tối (\d+)mg/).map(Number);
+  assert.ok(m >= e && m - e <= 500 && m + e === x.dose);
+  assert.ok(Math.abs(x.dose - 2000 * bsa) <= 250 + 1e-9);
+}
+r = t('Capecitabine', 500, {}, 'mg x 3 lần/ngày');
 assert.strictEqual(r.text, 'Capecitabine: 500mg (500mg x 3 lần/ngày)'); assert.strictEqual(r.rounded, false);
 
-// Thuốc truyền theo bậc liều.
-assert.strictEqual(w.computeDrugDose(d('Oxaliplatin', 130), 130, { bsa: 1.73 }).dose, 225);   // 224.9, bậc 5
-assert.strictEqual(w.computeDrugDose(d('Irinotecan', 180), 180, { bsa: 1.73 }).dose, 310);    // 311.4, bậc 10
-assert.strictEqual(w.computeDrugDose(d('Docetaxel', 75), 75, { bsa: 1.62 }).dose, 120);       // 121.5, bậc 5
-assert.strictEqual(w.computeDrugDose(d('Vinorelbine', 25), 25, { bsa: 1.62 }).dose, 41);      // 40.5, bậc 1 (truyền)
-assert.strictEqual(w.computeDrugDose(d('Paclitaxel', 4), 4, { bsa: 1.7 }).dose, 6.8);         // < 10 mg, bậc 0.1
-assert.strictEqual(w.computeDrugDose(d('Oxaliplatin', 130), 130, { bsa: 1.73 }).text, 'Oxaliplatin: 225mg (130mg/m2)');
-// Vinorelbine uống 60 mg/m2: bội số 10 mg.
-assert.strictEqual(w.computeDrugDose(d('Vinorelbine', 60), 60, { bsa: 1.62 }).dose, 100);     // 97.2
-// Kháng thể: tròn theo lọ nếu lệch <= 10%, nếu không theo bậc.
-assert.strictEqual(w.computeDrugDose(d('Bevacizumab', 5, 'mg/kg'), 5, { weight: 62 }).dose, 300);   // 310 -> 3 lọ 100 (-3.2%)
-assert.strictEqual(w.computeDrugDose(d('Trastuzumab', 6, 'mg/kg'), 6, { weight: 58 }).dose, 350);   // 348; lọ 300 lệch 13.8% -> bậc 10
-assert.strictEqual(w.computeDrugDose(d('Trastuzumab', 8, 'mg/kg'), 8, { weight: 56 }).dose, 450);   // 448 -> 3 lọ 150 (+0.4%)
-// Sai lệch mọi thuốc truyền theo bậc <= 5%.
-for (let raw = 1; raw <= 3000; raw += 0.7) {
-  const res = w.computeDrugDose(d('Oxaliplatin', raw), raw, { bsa: 1 });
-  assert.ok(Math.abs(res.dose - raw) / raw <= 0.05 + 1e-9, `raw ${raw} -> ${res.dose}`);
+// Thuốc truyền: tròn số lọ có sẵn nếu lệch <= 5%.
+assert.strictEqual(t('Oxaliplatin', 85, { bsa: 1.2 }).dose, 100);       // 102 -> 1 lọ 100
+assert.strictEqual(t('Oxaliplatin', 130, { bsa: 1.55 }).dose, 200);     // 201.5 -> 2 lọ 100
+assert.strictEqual(t('Docetaxel', 75, { bsa: 1.62 }).dose, 120);        // 80 + 2x20
+assert.strictEqual(t('Paclitaxel', 175, { bsa: 1.7 }).dose, 300);       // 1 lọ 300
+assert.strictEqual(t('Epirubicin', 90, { bsa: 1.62 }).dose, 150);       // 3 lọ 50
+assert.strictEqual(t('Doxorubicin', 60, { bsa: 1.62 }).dose, 100);      // 2 lọ 50
+assert.strictEqual(t('Cyclophosphamide', 600, { bsa: 1.62 }).dose, 1000);
+// Không có tổ hợp lọ trong 5%: theo bậc liều và gợi ý lọ cần pha.
+r = t('Oxaliplatin', 130, { bsa: 1.69 });                               // 219.7
+assert.strictEqual(r.text, 'Oxaliplatin: 220mg (130mg/m2)');
+assert.match(r.note, /pha 2 lọ 100 \+ 1 lọ 50 \(dư 30 mg\)/);
+r = t('Paclitaxel', 80, { bsa: 1.7 });                                  // tuần: 136
+assert.strictEqual(r.dose, 135); assert.match(r.note, /pha 1 lọ 300/);
+assert.strictEqual(t('Paclitaxel', 4, { bsa: 1.7 }).dose, 6.8);         // < 10 mg, bậc 0.1
+// Vinorelbine uống: viên 20 và 80 mg. Truyền: theo bậc.
+r = t('Vinorelbine', 60, { bsa: 1.62 });
+assert.strictEqual(r.dose, 100); assert.match(r.note, /1 viên 80 \+ 1 viên 20/);
+for (let bsa = 1.2; bsa <= 2.3; bsa += 0.01) assert.strictEqual(t('Vinorelbine', 80, { bsa }).dose % 20, 0);
+assert.strictEqual(t('Vinorelbine', 25, { bsa: 1.62 }).dose, 41);
+// Kháng thể: tròn lọ nếu lệch <= 10%.
+assert.strictEqual(t('Bevacizumab', 5, { weight: 62 }, 'mg/kg').dose, 300);   // 310 -> 3 lọ 100
+assert.strictEqual(t('Trastuzumab', 8, { weight: 56 }, 'mg/kg').dose, 450);   // 448 -> 3 lọ 150
+r = t('Trastuzumab', 6, { weight: 58 }, 'mg/kg');                            // 348: 300 lệch 13.8%
+assert.strictEqual(r.dose, 350); assert.match(r.note, /pha 3 lọ 150/);
+// Mọi thuốc truyền: lệch <= 5% (kháng thể <= 10%).
+for (const drug of ['Oxaliplatin', 'Irinotecan', 'Docetaxel', 'Paclitaxel', 'Epirubicin', 'Doxorubicin', 'Cisplatin', 'Cyclophosphamide', 'Gemcitabine']) {
+  for (let raw = 1; raw <= 2500; raw += 1.3) {
+    const x = t(drug, raw, { bsa: 1 });
+    assert.ok(Math.abs(x.dose - raw) / raw <= 0.05 + 1e-9, `${drug} ${raw} -> ${x.dose}`);
+  }
 }
-// Liều cố định và mg/day giữ nguyên; tắt làm tròn thì như cũ (làm tròn mg nguyên).
-assert.strictEqual(w.computeDrugDose(d('Pertuzumab', 420, 'mg'), 420, {}).dose, 420);
-assert.strictEqual(w.computeDrugDose(d('Vinorelbine', 30, 'mg/day'), 30, {}).text, 'Vinorelbine: 30mg (30mg/day)');
-assert.strictEqual(w.computeDrugDose(d('Oxaliplatin', 130), 130, { bsa: 1.73, round: false }).dose, 225);
-assert.strictEqual(w.computeDrugDose(d('Irinotecan', 180), 180, { bsa: 1.73, round: false }).dose, 311);
-assert.strictEqual(w.computeDrugDose(d('Capecitabine', 1250, 'mg/m2 bid'), 1250, { bsa: 1.7, round: false }).text, 'Capecitabine: 4250mg/ngày (1250mg/m2 bid)');
+// Liều cố định giữ nguyên; tắt làm tròn như cũ.
+assert.strictEqual(t('Pertuzumab', 420, {}, 'mg').dose, 420);
+assert.strictEqual(t('Vinorelbine', 30, {}, 'mg/day').text, 'Vinorelbine: 30mg (30mg/day)');
+assert.strictEqual(t('Irinotecan', 180, { bsa: 1.73, round: false }).dose, 311);
+assert.strictEqual(t('Capecitabine', 1250, { bsa: 1.7, round: false }, 'mg/m2 bid').text, 'Capecitabine: 4250mg/ngày (1250mg/m2 bid)');
 // Bật/tắt lưu trong trình duyệt, mặc định bật.
 assert.strictEqual(w.isDoseRoundingOn(), true);
 w.setDoseRounding(false); assert.strictEqual(w.isDoseRoundingOn(), false);
 w.setDoseRounding(true); assert.strictEqual(w.isDoseRoundingOn(), true);
 
-console.log('PASS: dose rounding (capecitabine whole-day by 500/150 tablets split morning>=evening; IV steps <=5%; mAb vial <=10%; oral vinorelbine 10 mg; fixed doses unchanged; toggle).');
+console.log('PASS: dose rounding by hospital formulary (capecitabine whole-day 500 mg tablets split morning>=evening; vial rounding <=5%/mAb <=10% else step + vial plan; oral vinorelbine 20/80; fixed doses unchanged; toggle).');
