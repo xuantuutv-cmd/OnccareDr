@@ -596,8 +596,7 @@
             82%, 100% { background-position: 0% 0; }
         }
         .tab-panel-enter {
-            animation: tabPanelEnter 360ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
-            transform-origin: top center;
+            animation: tabPanelEnter 180ms ease-out both;
         }
         .panel-opening { animation: panelOpening 260ms cubic-bezier(0.2, 0.75, 0.25, 1) both; }
         #statsTableBody td { overflow: hidden; text-overflow: ellipsis; }
@@ -632,16 +631,17 @@
         html[data-theme="dark"] #deletePatientConfirmModal .text-slate-600 { color: #9ca3af !important; }
         html[data-theme="dark"] #deletePatientConfirmModal button[onclick*="closeDeletePatientModal"] { background: #2d2d2d !important; border-color: #475569 !important; color: #e2e8f0 !important; }
         @keyframes panelOpening {
-            from { opacity: 0; transform: translateY(12px) scale(0.985); }
-            to { opacity: 1; transform: translateY(0) scale(1); }
+            from { opacity: 0; transform: translate3d(0, 10px, 0); }
+            to { opacity: 1; transform: none; }
         }
         @keyframes panelClosing {
-            from { opacity: 1; transform: translateY(0) scale(1); }
-            to { opacity: 0; transform: translateY(8px) scale(0.99); }
+            from { opacity: 1; transform: none; }
+            to { opacity: 0; transform: translate3d(0, 6px, 0); }
         }
         @keyframes tabPanelEnter {
-            from { opacity: 0; transform: translateY(10px) scale(0.992); filter: blur(3px); }
-            to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+            /* Chỉ opacity + translate để GPU xử lý; filter: blur trên khung lớn gây giật trên điện thoại. */
+            from { opacity: 0; transform: translate3d(0, 6px, 0); }
+            to { opacity: 1; transform: none; }
         }
         /* ========================================== */
         /* LOGO ANIMATIONS: SLIDE-UP FADE & BREATHING */
@@ -1473,6 +1473,16 @@
         html[data-theme="dark"] .mk-trend circle { fill: #60a5fa; }
         html[data-theme="dark"] .mk-trend circle.high, html[data-theme="dark"] .mk-card td.high { fill: #fb7185; color: #fb7185; }
         html[data-theme="dark"] .mk-trend .mk-uln { stroke: #fb7185; }
+
+        /* Hiệu năng trên điện thoại: làm mờ nền phía sau cửa sổ (backdrop-filter) phải tính lại mỗi khung hình
+           khi nội dung phía trên thay đổi, gây giật khi chuyển thẻ/cuộn. Cửa sổ đã che kín màn hình nên thay bằng nền tối đặc. */
+        @media (max-width: 1024px), (pointer: coarse) {
+            .fixed.inset-0[class*="backdrop-blur"] {
+                -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+                background-color: rgba(15, 23, 42, .78) !important;
+            }
+            #patientDetailModal > div, #patientFormModal > div, #statsModal > div { contain: layout paint; }
+        }
 </style>
 </head>
 <body class="text-slate-800 antialiased min-h-screen flex flex-col justify-between">
@@ -4608,7 +4618,11 @@
                 const isActive = panel.dataset.patientInputTabPanel === tabName;
                 panel.classList.toggle('hidden', !isActive);
                 panel.setAttribute('aria-hidden', String(!isActive));
+                if (isActive) window.replayPanelEnter(panel);
             });
+            // Đang cuộn xuống dưới thì đưa thanh thẻ về đầu khung, để thấy phần đầu của thẻ mới.
+            const rect = tabList.getBoundingClientRect();
+            if (rect.top < 0) tabList.scrollIntoView({ block: 'start' });
         };
 
         window.openNewPatientModal = function() {
@@ -4745,6 +4759,13 @@
             window.setPanelVisibility(document.getElementById('patientFormModal'), false);
         };
 
+        /** Chạy lại hiệu ứng hiện thẻ mà không ép trình duyệt tính lại bố cục toàn trang. */
+        window.replayPanelEnter = function(panel) {
+            if (!panel) return;
+            panel.classList.remove('tab-panel-enter');
+            requestAnimationFrame(() => panel.classList.add('tab-panel-enter'));
+        };
+
         window.closePatientDetailModal = function() {
             window._patientDetailLoadSequence = (window._patientDetailLoadSequence || 0) + 1;
             window.setPanelVisibility(document.getElementById('patientDetailModal'), false);
@@ -4778,12 +4799,7 @@
             if (contentIhc) contentIhc.classList.add('hidden');
             if (contentHistoryLogs) contentHistoryLogs.classList.add('hidden');
 
-            const animatePanel = (panel) => {
-                if (!panel) return;
-                panel.classList.remove('tab-panel-enter');
-                void panel.offsetWidth;
-                panel.classList.add('tab-panel-enter');
-            };
+            const animatePanel = window.replayPanelEnter;
 
             if (tabName === 'timeline') {
                 if (btnTimeline) btnTimeline.className = activeClass;
@@ -4967,11 +4983,7 @@
             }
 
             const activePanel = tabName === 'overview' ? overviewPanel : (tabName === 'followup' ? followUpPanel : (tabName === 'toxicity' ? toxicityPanel : patientsPanel));
-            if (activePanel) {
-                activePanel.classList.remove('tab-panel-enter');
-                void activePanel.offsetWidth;
-                activePanel.classList.add('tab-panel-enter');
-            }
+            window.replayPanelEnter(activePanel);
 
             const overviewButton = document.getElementById('btnStatsOverviewTab');
             const patientsButton = document.getElementById('btnStatsPatientsTab');
