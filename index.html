@@ -1448,6 +1448,31 @@
             html[data-theme="dark"] #doctorProfile { background: rgba(15, 23, 42, .82); border-color: rgba(148, 163, 184, .22); }
             body { padding-bottom: 4.25rem; }
         }
+
+        /* Thẻ marker kiểu OncoHub */
+        .mk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+        .mk-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px 12px; min-width: 0; }
+        .mk-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+        .mk-head strong { font-size: 14px; font-weight: 700; color: #0f172a; }
+        .mk-head span { font-size: 12px; color: #64748b; white-space: nowrap; }
+        .mk-trend { display: block; width: 100%; height: 52px; margin: 2px 0 6px; overflow: visible; }
+        .mk-trend path { fill: none; stroke: #2468c9; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+        .mk-trend circle { fill: #2468c9; }
+        .mk-trend circle.high { fill: #c92f4b; }
+        .mk-trend .mk-uln { stroke: #c92f4b; stroke-dasharray: 4 3; stroke-width: 1; opacity: .6; vector-effect: non-scaling-stroke; }
+        .mk-card table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        .mk-card td { padding: 3px 4px; border-top: 1px solid #edf1f5; color: #334155; }
+        .mk-card td:nth-child(2) { font-weight: 700; text-align: right; }
+        .mk-card td.high { color: #c92f4b; }
+        .mk-empty { grid-column: 1 / -1; text-align: center; color: #94a3b8; padding: 1.25rem 0; font-size: 12px; }
+        html[data-theme="dark"] .mk-card { background: #0f172a; border-color: #1e293b; }
+        html[data-theme="dark"] .mk-head strong { color: #e2e8f0; }
+        html[data-theme="dark"] .mk-head span { color: #94a3b8; }
+        html[data-theme="dark"] .mk-card td { color: #cbd5e1; border-top-color: #1e293b; }
+        html[data-theme="dark"] .mk-trend path { stroke: #60a5fa; }
+        html[data-theme="dark"] .mk-trend circle { fill: #60a5fa; }
+        html[data-theme="dark"] .mk-trend circle.high, html[data-theme="dark"] .mk-card td.high { fill: #fb7185; color: #fb7185; }
+        html[data-theme="dark"] .mk-trend .mk-uln { stroke: #fb7185; }
 </style>
 </head>
 <body class="text-slate-800 antialiased min-h-screen flex flex-col justify-between">
@@ -2818,12 +2843,11 @@
                     <div class="bg-white p-3 rounded-xl border border-indigo-200 space-y-3">
                         <div class="flex items-center justify-between gap-2">
                             <h4 class="flex-1 text-center font-bold text-indigo-900 text-[13px] uppercase">Biểu đồ marker theo thời gian</h4>
-                            <select id="historyMarkerSelect" onchange="window.renderHistoryMarkerChart()" class="p-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-center text-indigo-900" autocomplete="off">
+                            <select id="historyMarkerSelect" hidden onchange="window.renderHistoryMarkerChart()" class="p-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-center text-indigo-900" autocomplete="off">
                                 <option value="">Chọn marker</option>
                             </select>
                         </div>
-                        <div id="historyMarkerEmpty" class="text-center text-slate-400 py-5">Thêm marker để xem biểu đồ.</div>
-                        <div id="historyMarkerChartWrap" class="hidden h-56 relative"><canvas id="historyMarkerCanvas"></canvas></div>
+                        <div id="historyMarkerCards" class="mk-grid"></div>
                     </div>
                     <div id="existingMarkersList" class="space-y-2"></div>
                     </div>
@@ -2928,44 +2952,10 @@
                         <h4 class="font-bold text-slate-800 uppercase text-[13px] tracking-wider flex items-center gap-2">
                             <svg class="lucide lucide-trending-up text-teal-600" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg> Biểu Đồ Theo Dõi Marker Ung Thư Theo Thời Gian
                         </h4>
-                        <select id="chartMarkerSelect" onchange="window.renderMarkerChart()" class="p-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-center text-indigo-900 focus:outline-none">
-                            <option value="__UNSPECIFIED__">Chưa phân loại</option>
-                            <option value="CEA">CEA</option>
-                            <option value="CA 19-9">CA 19-9</option>
-                            <option value="CA 72-4">CA 72-4</option>
-                            <option value="CA 15-3">CA 15-3</option>
-                            <option value="AFP">AFP</option>
-                            <option value="CA 125">CA 125</option>
-                            <option value="PSA">PSA</option>
-                        </select>
                     </div>
 
-                    <div id="markerAnalysisCard" class="p-3 bg-indigo-50 border border-indigo-200 rounded-xl text-indigo-900 font-semibold text-xs flex items-center justify-between">
-                        <span>Chưa có dữ liệu phân tích chỉ số.</span>
-                    </div>
-
-                    <div class="w-full h-64 relative">
-                        <canvas id="markerCanvas"></canvas>
-                    </div>
-
-                    <div class="pt-2 border-t border-slate-100">
-                        <h5 class="font-bold text-slate-700 mb-2 uppercase text-[12px]">Chi Tiết Các Lần Đo Chỉ Số:</h5>
-                        <div class="overflow-x-auto">
-                            <table class="w-full text-left text-xs">
-                                <thead class="bg-slate-50 text-slate-600 font-bold">
-                                    <tr>
-                                        <th class="p-2">Ngày Đo</th>
-                                        <th class="p-2">Loại Marker</th>
-                                        <th class="p-2">Giá Trị</th>
-                                        <th class="p-2">So Với Lần Trước (%)</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="markerDetailTableBody" class="divide-y divide-slate-100">
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                    </div>
+                    <div id="markerCards" class="mk-grid"></div>
+                </div>
                 </div>
 
                 <!-- TAB CONTENT 3: HÓA MÔ MIỄN DỊCH (IHC / HMMD) -->
@@ -4801,13 +4791,6 @@
             } else if (tabName === 'chart') {
                 if (btnChart) btnChart.className = activeClass;
                 if (contentChart) { contentChart.classList.remove('hidden'); animatePanel(contentChart); }
-                const select = document.getElementById('chartMarkerSelect');
-                const types = [...new Set((window.currentViewingPatient?.markers || []).map(marker => marker.type || ''))];
-                if (types.length === 1 && select) {
-                    const value = types[0] || '__UNSPECIFIED__';
-                    if (![...select.options].some(option => option.value === value)) select.add(new Option(types[0] || 'Chưa phân loại', value));
-                    select.value = value;
-                }
                 window.renderMarkerChart();
             } else if (tabName === 'ihc') {
                 if (btnIhc) btnIhc.className = activeClass;
@@ -4824,91 +4807,77 @@
             }
         };
 
+        /* ===== Biểu đồ marker (giống OncoHub) =====
+         * Mỗi marker một thẻ: đường xu hướng SVG (điểm cách đều theo thứ tự lần đo, đáy = 0,
+         * đỉnh = max(ngưỡng, giá trị) × 1,1), vạch ngưỡng trên nét đứt, điểm vượt ngưỡng màu đỏ,
+         * bảng Ngày | Giá trị (mới nhất trước). Từ 2 lần đo mới vẽ hình.
+         */
+        window.MARKER_REFERENCE = {
+            'CEA': { unit: 'ng/mL', upper: 5 },
+            'CA 19-9': { unit: 'U/mL', upper: 37 },
+            'CA 72-4': { unit: 'U/mL', upper: 6.9 },
+            'CA 15-3': { unit: 'U/mL', upper: 30 },
+            'CA 125': { unit: 'U/mL', upper: 35 },
+            'AFP': { unit: 'ng/mL', upper: 10 },
+            'PSA': { unit: 'ng/mL', upper: 4 }
+        };
+        const MARKER_ORDER = Object.keys(window.MARKER_REFERENCE);
+        const markerKey = (t) => {
+            const k = String(t || '').trim().toUpperCase().replace(/[\s-]+/g, '');
+            return MARKER_ORDER.find(x => x.toUpperCase().replace(/[\s-]+/g, '') === k) || String(t || '').trim();
+        };
+        const fmtMarkerNum = (v) => {
+            const n = Number(v);
+            return Number.isFinite(n) ? String(Math.round(n * 100) / 100) : String(v ?? '');
+        };
+        window.markerTrendSvg = function(values, upper) {
+            if (!Array.isArray(values) || values.length < 2) return '';
+            const w = 180, h = 44;
+            const max = Math.max(upper > 0 ? upper : 0, ...values) * 1.1 || 1;
+            const step = w / (values.length - 1);
+            const y = (v) => (h - (v / max) * h).toFixed(1);
+            const line = values.map((v, i) => `${i ? 'L' : 'M'}${(i * step).toFixed(1)},${y(v)}`).join(' ');
+            const uln = upper > 0 ? `<line class="mk-uln" x1="0" x2="${w}" y1="${y(upper)}" y2="${y(upper)}"/>` : '';
+            const dots = values.map((v, i) => `<circle cx="${(i * step).toFixed(1)}" cy="${y(v)}" r="3"${upper > 0 && v > upper ? ' class="high"' : ''}/>`).join('');
+            return `<svg class="mk-trend" viewBox="-4 -4 ${w + 8} ${h + 8}" preserveAspectRatio="none" aria-hidden="true">${uln}<path d="${line}"/>${dots}</svg>`;
+        };
+        window.buildMarkerCardsHtml = function(markers) {
+            const groups = new Map();
+            (Array.isArray(markers) ? markers : []).forEach(m => {
+                const value = Number(m?.value);
+                if (!Number.isFinite(value)) return;
+                const key = markerKey(m.type) || 'Chưa phân loại';
+                if (!groups.has(key)) groups.set(key, []);
+                groups.get(key).push({ ...m, value });
+            });
+            if (!groups.size) return '';
+            const keys = [...groups.keys()].sort((a, b) => {
+                const ia = MARKER_ORDER.indexOf(a), ib = MARKER_ORDER.indexOf(b);
+                return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b, 'vi');
+            });
+            return keys.map(key => {
+                const list = groups.get(key).sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+                const ref = window.MARKER_REFERENCE[key] || {};
+                const withLimit = [...list].reverse().find(m => Number(m.upperLimit) > 0);
+                const upper = withLimit ? Number(withLimit.upperLimit) : (ref.upper || 0);
+                const unit = [...list].reverse().find(m => m.unit)?.unit || ref.unit || '';
+                const rows = [...list].reverse().map(m => {
+                    const high = upper > 0 && m.value > upper && m.sign !== '<';
+                    const val = `${m.sign === '<' || m.sign === '>' ? m.sign : ''}${fmtMarkerNum(m.value)}`;
+                    return `<tr><td>${escapeHtml(m.date ? formatDisplayDate(m.date) : 'Chưa rõ ngày')}</td><td class="${high ? 'high' : ''}">${escapeHtml(val)}</td></tr>`;
+                }).join('');
+                return `<div class="mk-card">
+                    <div class="mk-head"><strong>${escapeHtml(key)}</strong>${upper > 0 ? `<span>Bình thường ≤ ${escapeHtml(fmtMarkerNum(upper))}${unit ? ' ' + escapeHtml(unit) : ''}</span>` : (unit ? `<span>${escapeHtml(unit)}</span>` : '')}</div>
+                    ${window.markerTrendSvg(list.map(m => m.value), upper)}
+                    <table><tbody>${rows}</tbody></table>
+                </div>`;
+            }).join('');
+        };
         window.renderMarkerChart = function() {
-            const markerTypeSelection = document.getElementById('chartMarkerSelect').value;
-            const markerType = markerTypeSelection === '__UNSPECIFIED__' ? '' : markerTypeSelection;
-            const ctx = document.getElementById('markerCanvas').getContext('2d');
-            const analysisCard = document.getElementById('markerAnalysisCard');
-            const detailBody = document.getElementById('markerDetailTableBody');
-
-            if (!window.currentViewingPatient || !window.currentViewingPatient.markers) {
-                analysisCard.innerHTML = `<span>Chưa có dữ liệu marker cho bệnh nhân này.</span>`;
-                detailBody.innerHTML = `<tr><td colspan="4" class="p-3 text-center text-slate-400">Không có dữ liệu.</td></tr>`;
-                return;
-            }
-
-            const filtered = window.currentViewingPatient.markers
-                .filter(m => (m.type || '') === markerType && Number.isFinite(Number(m.value)))
-                .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
-
-            if (filtered.length === 0) {
-                const markerLabel = markerType || 'chưa phân loại';
-                analysisCard.innerHTML = `<span>Không tìm thấy dữ liệu cho chỉ số <strong>${escapeHtml(markerLabel)}</strong>.</span>`;
-                detailBody.innerHTML = `<tr><td colspan="4" class="p-3 text-center text-slate-400">Không có dữ liệu cho ${escapeHtml(markerLabel)}.</td></tr>`;
-                if (window.activeMarkerChart) window.activeMarkerChart.destroy();
-                return;
-            }
-
-            const labels = filtered.map(m => formatDisplayDate(m.date));
-            const dataValues = filtered.map(m => parseFloat(m.value));
-
-            if (window.activeMarkerChart) window.activeMarkerChart.destroy();
-
-            window.activeMarkerChart = new Chart(ctx, {
-                type: 'line',
-                data: {
-                    labels: labels,
-                    datasets: [{
-                        label: `Chỉ số ${markerType || 'chưa phân loại'}`,
-                        data: dataValues,
-                        borderColor: '#4f46e5',
-                        backgroundColor: 'rgba(79, 70, 229, 0.1)',
-                        fill: true,
-                        tension: 0.3,
-                        pointRadius: 5,
-                        pointHoverRadius: 7
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: { legend: { display: true } },
-                    scales: { y: { beginAtZero: false } }
-                }
-            });
-
-            let lastVal = dataValues[dataValues.length - 1];
-            let prevVal = dataValues.length > 1 ? dataValues[dataValues.length - 2] : null;
-            let statusText = "";
-            if (prevVal !== null) {
-                let diff = ((lastVal - prevVal) / prevVal) * 100;
-                if (diff > 0) statusText = `<span class="text-rose-600 font-bold">Tăng ${diff.toFixed(1)}% so với lần trước</span>`;
-                else if (diff < 0) statusText = `<span class="text-emerald-600 font-bold">Giảm ${Math.abs(diff).toFixed(1)}% so với lần trước</span>`;
-                else statusText = `<span class="text-slate-600 font-bold">Không thay đổi</span>`;
-            } else {
-                statusText = `Lần đo đầu tiên ghi nhận`;
-            }
-
-            analysisCard.innerHTML = `<span>Mới nhất (${escapeHtml(labels[labels.length - 1])}): <strong>${lastVal}</strong> - ${statusText}</span>`;
-
-            detailBody.innerHTML = "";
-            filtered.forEach((m, idx) => {
-                let diffStr = "-";
-                if (idx > 0) {
-                    let prev = parseFloat(filtered[idx - 1].value);
-                    let curr = parseFloat(m.value);
-                    let pct = ((curr - prev) / prev) * 100;
-                    diffStr = pct > 0 ? `+${pct.toFixed(1)}%` : `${pct.toFixed(1)}%`;
-                }
-                detailBody.innerHTML += `
-                    <tr>
-                        <td class="p-2 font-medium">${escapeHtml(formatDisplayDate(m.date))}</td>
-                        <td class="p-2 font-bold text-indigo-900">${escapeHtml(m.type || 'Chưa phân loại')}</td>
-                        <td class="p-2 font-bold">${escapeHtml(m.value)}</td>
-                        <td class="p-2 font-semibold ${diffStr.startsWith('+') ? 'text-rose-600' : (diffStr.startsWith('-') ? 'text-emerald-600' : 'text-slate-600')}">${diffStr}</td>
-                    </tr>
-                `;
-            });
+            const box = document.getElementById('markerCards');
+            if (!box) return;
+            const html = window.buildMarkerCardsHtml(window.currentViewingPatient?.markers);
+            box.innerHTML = html || '<div class="mk-empty">Chưa có dữ liệu marker cho bệnh nhân này.</div>';
         };
 
         window.openUserManagementModal = function() {
@@ -7643,51 +7612,10 @@
 
         window.historyMarkerChartInstance = null;
         window.renderHistoryMarkerChart = function() {
-            const select = document.getElementById('historyMarkerSelect');
-            const emptyMessage = document.getElementById('historyMarkerEmpty');
-            const chartWrap = document.getElementById('historyMarkerChartWrap');
-            const canvas = document.getElementById('historyMarkerCanvas');
-            if (!select || !canvas) return;
-
-            const markerType = select.value === '__UNSPECIFIED__' ? '' : select.value;
-            const points = (window.tempCurrentMarkers || [])
-                .filter(marker => (marker.type || '') === markerType && Number.isFinite(Number(marker.value)))
-                .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
-
-            if (window.historyMarkerChartInstance) {
-                window.historyMarkerChartInstance.destroy();
-                window.historyMarkerChartInstance = null;
-            }
-            if (!points.length) {
-                chartWrap.classList.add('hidden');
-                emptyMessage.classList.remove('hidden');
-                emptyMessage.innerText = markerType ? `Chưa có dữ liệu ${markerType}.` : 'Thêm marker để xem biểu đồ.';
-                return;
-            }
-
-            emptyMessage.classList.add('hidden');
-            chartWrap.classList.remove('hidden');
-            window.historyMarkerChartInstance = new Chart(canvas.getContext('2d'), {
-                type: 'line',
-                data: {
-                        labels: points.map(marker => formatDisplayDate(marker.date)),
-                    datasets: [{
-                        label: markerType,
-                        data: points.map(marker => Number(marker.value)),
-                        borderColor: '#4f46e5',
-                        backgroundColor: 'rgba(79, 70, 229, 0.12)',
-                        fill: true,
-                        tension: 0.25,
-                        pointRadius: 4
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: { legend: { display: false } },
-                    scales: { y: { beginAtZero: false } }
-                }
-            });
+            const box = document.getElementById('historyMarkerCards');
+            if (!box) return;
+            const html = window.buildMarkerCardsHtml(window.tempCurrentMarkers);
+            box.innerHTML = html || '<div class="mk-empty">Thêm marker để xem biểu đồ.</div>';
         };
 
         window.deleteTempMarker = async function(idx) {
