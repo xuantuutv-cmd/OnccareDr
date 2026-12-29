@@ -8627,7 +8627,7 @@
             }
             const cycles = Array.isArray(rec.cycles) ? [...rec.cycles].sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))) : [];
             const cycleRows = cycles.slice(0, 6).map(c => {
-                const drugs = Array.isArray(c.drugs) ? c.drugs.map(d => `${d.name || ''} ${d.dose ?? ''}${d.unit ? ' ' + d.unit : ''}`.trim()).join(', ') : '';
+                const drugs = Array.isArray(c.drugs) ? c.drugs.map(d => `${d.name || ''} ${d.dose ?? ''}${d.unit ? ' ' + d.unit : ''}${/capecitabin/i.test(d.name || '') && d.dose != null ? '/lần' : ''}`.trim()).join(', ') : '';
                 return `<li><strong>CK ${e(c.cycleNumber)}</strong> · ${e(window.formatOncoHubDate(c.date))}${drugs ? ' · ' + escapeHtml(drugs) : ''}</li>`;
             }).join('');
             box.innerHTML = `
