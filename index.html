@@ -1435,7 +1435,20 @@
             #statsPatientsTable th:nth-child(2) { text-align: left; }
             #statsModal div:has(> #btnStatsOverviewTab) > button { white-space: normal; line-height: 1.2; text-align: left; }
         }
-        </style>
+        
+        /* Cụm nút tài khoản: trên màn hình hẹp, xếp ngang thành thanh nổi nhỏ để không đè nội dung. */
+        @media (max-width: 1400px) {
+            #doctorProfile {
+                flex-direction: row; gap: .35rem; padding: .3rem;
+                border-radius: 9999px; background: rgba(255, 255, 255, .88);
+                border: 1px solid rgba(148, 163, 184, .35);
+                box-shadow: 0 6px 20px rgba(15, 23, 42, .18);
+                -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+            }
+            html[data-theme="dark"] #doctorProfile { background: rgba(15, 23, 42, .82); border-color: rgba(148, 163, 184, .22); }
+            body { padding-bottom: 4.25rem; }
+        }
+</style>
 </head>
 <body class="text-slate-800 antialiased min-h-screen flex flex-col justify-between">
     <!-- Google Tag Manager (noscript) -->
@@ -5359,6 +5372,15 @@
         /**
          * Hiển thị danh sách historyLogs dạng timeline trực quan
          */
+        /** Định dạng thời điểm nhật ký: "HH:mm - dd/MM/yyyy" theo giờ máy. */
+        function formatHistoryTimestamp(isoString) {
+            if (!isoString) return 'N/A';
+            const d = new Date(isoString);
+            if (isNaN(d.getTime())) return String(isoString);
+            const pad = (n) => String(n).padStart(2, '0');
+            return `${pad(d.getHours())}:${pad(d.getMinutes())} - ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+        }
+
         window.renderHistoryTimeline = function(patient) {
             const container = document.getElementById('historyLogsTimelineContainer');
             if (!container) return;
@@ -8837,14 +8859,17 @@
                 const ref = d.limitPerM2 > 0 ? { limit: d.limitPerM2, note: known?.note || 'ngưỡng OncoHub' } : known;
                 // Chỉ so ngưỡng khi OncoHub gửi perM2 (đã tính theo BSA từng chu kỳ + liều nơi khác).
                 const perM2 = fromHub ? d.perM2 : 0;
-                const pct = Number.isFinite(d.percent) ? d.percent / 100 : (ref && perM2 ? perM2 / ref.limit : 0);
+                // Tự tính từ mg/m² khi có (OncoHub làm tròn percent thành số nguyên: 99,9% thành 100%).
+                const pct = ref && perM2 ? perM2 / ref.limit : (Number.isFinite(d.percent) ? d.percent / 100 : 0);
+                const pctText = pct < 1 ? Math.min(99, Math.floor(pct * 100)) : Math.round(pct * 100);
+                const status = pct > 1 ? ' – đã vượt ngưỡng' : pct >= 1 ? ' – đã đạt ngưỡng' : pct >= 0.8 ? ' – gần ngưỡng' : '';
                 const tone = pct >= 1 ? 'text-rose-700 bg-rose-50 border-rose-200' : pct >= 0.8 ? 'text-amber-800 bg-amber-50 border-amber-200' : 'text-slate-700 bg-slate-50 border-slate-200';
                 const bar = ref && perM2 ? `<div class="h-1.5 rounded-full bg-slate-200 overflow-hidden mt-1"><div class="h-full" style="background:${pct >= 1 ? '#e11d48' : pct >= 0.8 ? '#f59e0b' : '#14b8a6'};width:${Math.min(100, Math.round(pct * 100))}%"></div></div>` : '';
                 return `<div class="rounded-lg border px-2 py-1.5 ${tone}">
                     <div class="flex items-center justify-between gap-2 flex-wrap"><strong>${escapeHtml(d.drug)}</strong>
                     <span><strong>${escapeHtml(d.total.toLocaleString('vi-VN'))} ${escapeHtml(d.unit)}</strong>${perM2 ? ` · ${Math.round(perM2).toLocaleString('vi-VN')} mg/m²` : ''}</span></div>
                     ${d.priorPerM2 > 0 ? `<div class="text-[11px] mt-0.5">Gồm ${Math.round(d.priorPerM2).toLocaleString('vi-VN')} mg/m² dùng nơi khác trước đó</div>` : ''}
-                    ${ref && perM2 ? `<div class="text-[11px] mt-0.5">${Math.round(pct * 100)}% ngưỡng tham khảo ${ref.limit} mg/m² (${escapeHtml(ref.note)})${pct >= 1 ? ' – đã vượt ngưỡng' : pct >= 0.8 ? ' – gần ngưỡng' : ''}</div>${bar}` : ''}
+                    ${ref && perM2 ? `<div class="text-[11px] mt-0.5">${pctText}% ngưỡng tham khảo ${ref.limit} mg/m² (${escapeHtml(ref.note)})${status}</div>${bar}` : ''}
                 </div>`;
             }).join('') + alerts.map(a => `<div class="rounded-lg border px-2 py-1.5 font-semibold ${a.level === 'stop' ? 'text-rose-700 bg-rose-50 border-rose-200' : 'text-amber-800 bg-amber-50 border-amber-200'}">${a.level === 'stop' ? '⛔' : '⚠️'} ${escapeHtml(a.text)}</div>`).join('')
               + `<div class="text-[11px] text-slate-500">${list.some(d => !Number.isFinite(d.perM2)) ? 'Thuốc chưa có mg/m² từ OncoHub thì chỉ hiện tổng mg, chưa so ngưỡng. ' : ''}Ngưỡng chỉ để tham khảo. Cập nhật từ OncoHub: ${escapeHtml(p.oncohubCumulativeUpdatedAt ? new Date(p.oncohubCumulativeUpdatedAt).toLocaleString('vi-VN') : '-')}</div>`;
