@@ -7,8 +7,7 @@ Targeted remediation is implemented and verified by typecheck, existing tests, t
 ## Files changed
 
 - `index.html`
-- `components/toxicity/toxicityStatsHelper.ts`
-- `components/toxicity/ToxicityAnalytics.tsx`
+- `components/toxicity/toxicityStatsHelper.js` (bản `.ts`/`.tsx` đã xóa ngày 29/12/2026; các bản sửa đã chuyển sang `.js`)
 - `tests/regression-fixes.cjs`
 - Reports, changelog, and project state files
 

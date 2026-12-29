@@ -109,11 +109,13 @@ export function extractFilteredToxicityEvents(patients, criteria = {}) {
             const assessments = patient.toxicityAssessments || [];
             if (!Array.isArray(assessments) || assessments.length === 0) continue;
 
-            for (const assessment of assessments) {
+            for (const [assessmentIndex, assessment] of assessments.entries()) {
                 const date = assessment.date || assessment.assessmentDate || '';
-
-                if (startDate && date < startDate) continue;
-                if (endDate && date > endDate) continue;
+                const isoDate = /^\d{4}-\d{2}-\d{2}$/.test(String(date)) ? String(date) : '';
+                // Ngày sai định dạng không so sánh được với khoảng lọc.
+                if (!isoDate && (startDate || endDate)) continue;
+                if (startDate && isoDate < startDate) continue;
+                if (endDate && isoDate > endDate) continue;
 
                 const protocol = resolveProtocolForAssessment(patient, date);
 
@@ -129,8 +131,9 @@ export function extractFilteredToxicityEvents(patients, criteria = {}) {
                 let hasItem = false;
                 const patientDocId = patient.id || patient.patientDocId || '';
                 for (const item of items) {
-                    const grade = Number(item.grade) || 0;
-                    if (grade < 1) continue;
+                    const grade = Number(item.grade);
+                    // CTCAE chỉ hợp lệ trong miền 1–5; dữ liệu lỗi không được tính vào KPI.
+                    if (!Number.isInteger(grade) || grade < 1 || grade > 5) continue;
 
                     if (criteria.gradeFilter === 'severe' && grade < 3) continue;
                     if (criteria.gradeFilter === 'critical' && grade < 4) continue;
@@ -152,7 +155,8 @@ export function extractFilteredToxicityEvents(patients, criteria = {}) {
                 }
 
                 if (hasItem) {
-                    matchedAssessments.add(`${patientDocId || patient.patientId || 'unknown'}_${date}_${assessment.recordedAt || ''}`);
+                    // Ưu tiên ID ổn định; kèm index để không gộp nhầm hai lần đánh giá cùng ngày thiếu recordedAt.
+                    matchedAssessments.add(`${patientDocId || patient.patientId || 'unknown'}_${isoDate || 'no-date'}_${assessment.id || assessment.assessmentId || assessment.recordedAt || `i${assessmentIndex}`}`);
                     matchedPatients.add(patientDocId || patient.patientId || 'unknown');
                 }
             }

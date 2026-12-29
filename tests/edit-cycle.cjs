@@ -18,7 +18,7 @@ const context = { window: {}, db: {}, doc: () => ({}),
     }) };
 vm.createContext(context);
 for (const [a,b] of [
-    ['window.getCalendarDayDiff =', '/**\n         * Xử lý kết thúc theo dõi'],
+    ['window.getCalendarDayDiff =', 'window.toggleTheme = function'],
     ['window.cleanPayload =', 'window.resolveCycleMeasurements ='],
     ['const PATIENT_ARRAY_FIELDS =', 'function getCurrentEditorName()'],
     ['window.normalizeProtocolHistory =', "document.addEventListener('DOMContentLoaded'"],

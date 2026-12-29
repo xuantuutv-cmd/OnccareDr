@@ -1,2 +1,5 @@
 node_modules
 .vercel
+.DS_Store
+firestore-debug.log
+*.log

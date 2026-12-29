@@ -11,7 +11,7 @@ const context = { window: {}, db: {}, doc: () => ({}),
         update: (_, payload) => { remote = { ...remote, ...structuredClone(payload) }; }
     }) };
 vm.createContext(context);
-vm.runInContext(section('window.getCalendarDayDiff =', '/**\n         * Xử lý kết thúc theo dõi'), context);
+vm.runInContext(section('window.getCalendarDayDiff =', 'window.toggleTheme = function'), context);
 vm.runInContext(section('window.cleanPayload =', 'window.resolveCycleMeasurements ='), context);
 vm.runInContext(section('const PATIENT_ARRAY_FIELDS =', 'function getCurrentEditorName()'), context);
 const w = context.window;

@@ -3557,16 +3557,6 @@
             };
         };
 
-        /**
-         * Xử lý kết thúc theo dõi / xóa mục ghi nhận lịch hẹn trong danh sách tái khám
-         * Hiển thị popup yêu cầu chọn 1 trong 5 lý do chuẩn và lưu vào Firestore
-         */
-        window.deleteEndedFollowUpRecord = function(patientDocId) {
-            if (typeof window.openEndTreatmentModal === 'function') {
-                window.openEndTreatmentModal(patientDocId);
-            }
-        };
-
         window.toggleTheme = function() {
             const isDark = document.documentElement.dataset.theme !== 'dark';
             const newTheme = isDark ? 'dark' : 'light';
@@ -4585,12 +4575,6 @@
             document.getElementById('editCycleIndex').value = "";
             document.getElementById('btnAddCycleBtn').classList.remove('hidden');
             document.getElementById('saveBtn').classList.add('hidden');
-        };
-
-        window.resetFormToEditMode = function(cycleIndex) {
-            document.getElementById('editCycleIndex').value = cycleIndex;
-            document.getElementById('btnAddCycleBtn').classList.add('hidden');
-            document.getElementById('saveBtn').classList.remove('hidden');
         };
 
         window.resetPatientCycleDraft = function() {
@@ -9327,24 +9311,6 @@
                 // Đóng dropdown nếu đang mở
                 document.getElementById('icdDropdownMain')?.classList.add('hidden');
             }
-        };
-
-        /**
-         * Lock input chẩn đoán về chế độ readonly
-         */
-        window._lockDiagnosisInput = function() {
-            const input = document.getElementById('npDiagnosis');
-            const btnEdit = document.getElementById('btnEditDiagnosis');
-            const btnSave = document.getElementById('btnSaveDiagnosis');
-            const btnCancel = document.getElementById('btnCancelDiagnosis');
-            if (!input) return;
-            input.setAttribute('readonly', true);
-            input.classList.add('bg-slate-50', 'text-slate-700', 'cursor-default');
-            input.classList.remove('border-amber-400', 'focus:ring-amber-400');
-            // Hiện nút Sửa, ẩn nút Lưu + Hủy
-            if (btnEdit) btnEdit.classList.remove('hidden');
-            if (btnSave) btnSave.classList.add('hidden');
-            if (btnCancel) btnCancel.classList.add('hidden');
         };
 
         /**
